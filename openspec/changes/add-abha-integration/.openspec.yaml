@@ -1,0 +1,10 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Integrate India's ABHA/ABDM consent-based health record pull so families can sync hospital and lab records into their private vault.
+affected_areas:
+  - ingestion
+  - profiles
+  - authorization
+  - abdm-integration
+  - privacy
+  - web-client

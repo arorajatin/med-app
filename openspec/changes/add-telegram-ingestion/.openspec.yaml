@@ -1,0 +1,10 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Add Telegram bot report ingestion linked to an authenticated account so families can forward PDFs and photos into their private vault.
+affected_areas:
+  - ingestion
+  - authentication
+  - authorization
+  - webhooks
+  - privacy
+  - web-client

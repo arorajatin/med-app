@@ -16,17 +16,19 @@ The [baseline archive](changes/archive/2026-07-14-baseline-medical-records-backe
 
 ## Active Change Delivery Order
 
-The first-release change is the product umbrella and remains active while its specialized production changes land. The stages below describe contract and implementation dependencies, not a requirement to archive the complete umbrella change first. Stages 2A and 2B may proceed in parallel after Stage 1; production enablement still requires both.
+The first-release change is the product umbrella and remains active while its specialized integration and production changes land. The stages below describe contract and implementation dependencies, not a requirement to archive the complete umbrella change first. Stages 2A and 2B (Telegram and ABHA) run ahead of Chat once Stage 1 Observations/Review and Drive are complete; Stages 3A and 3B may proceed in parallel after Stage 1, and production enablement still requires both.
 
 | Stage | Change or slice | Outcome | Depends On |
 | --- | --- | --- | --- |
-| 1 | [First-release foundation](changes/define-first-release-family-health-experience/tasks.md) | Account, profile, logical-document, extraction-class, assignment, and review contracts with local/test adapters | Current living capabilities and database schema management |
-| 2A | [Adopt Supabase data boundary](changes/adopt-supabase-data-boundary/proposal.md) | Production Postgres, private Storage, and row-level ownership | Stage 1 account and ingestion schemas |
-| 2B | [Add production extraction provider](changes/add-production-extraction-provider/proposal.md) | Real OCR/model adapter and source-valid normalized output | Stage 1 extraction contract, provider evaluation, and privacy approval |
-| 3 | [Add queue-backed extraction worker](changes/add-queue-backed-extraction-worker/proposal.md) | Durable asynchronous dispatch, Textract continuation, retries, and recovery | Stage 1 job contract, Stage 2A production boundary, Stage 2B provider phase contract, and queue selection |
-| 4 | [Complete the first-release experience](changes/define-first-release-family-health-experience/tasks.md) | Feed, Drive, Chat, production integration, and release verification | The applicable Stage 2 and 3 capabilities |
+| 1 | [First-release foundation](changes/define-first-release-family-health-experience/tasks.md) | Account, profile, logical-document, extraction-class, assignment, review, Feed, and Drive contracts with local/test adapters | Current living capabilities and database schema management |
+| 2A | [Add Telegram ingestion](changes/add-telegram-ingestion/proposal.md) | Account-linked Telegram bot intake for PDFs, photos, and albums into the private vault | Stage 1 ingestion, assignment, Feed, and Drive contracts |
+| 2B | [Add ABHA integration](changes/add-abha-integration/proposal.md) | Profile-linked ABHA/ABDM consent-based record pull into the private vault | Stage 1 profiles, ingestion, review, Feed, and Drive contracts |
+| 3A | [Adopt Supabase data boundary](changes/adopt-supabase-data-boundary/proposal.md) | Production Postgres, private Storage, and row-level ownership | Stage 1 account and ingestion schemas |
+| 3B | [Add production extraction provider](changes/add-production-extraction-provider/proposal.md) | Real OCR/model adapter and source-valid normalized output | Stage 1 extraction contract, provider evaluation, and privacy approval |
+| 4 | [Add queue-backed extraction worker](changes/add-queue-backed-extraction-worker/proposal.md) | Durable asynchronous dispatch, Textract continuation, retries, and recovery | Stage 1 job contract, Stage 3A production boundary, Stage 3B provider phase contract, and queue selection |
+| 5 | [Complete the first-release experience](changes/define-first-release-family-health-experience/tasks.md) | Chat, production integration, and release verification | The applicable Stage 2, 3, and 4 capabilities |
 
-Delivery order is separate from archive order. A specialized change may be implemented and reviewed while the umbrella remains active, but it must not archive a `MODIFIED` requirement before the change that adds or owns that requirement. For the current `document-extraction` deltas, archive `define-first-release-family-health-experience` before `add-production-extraction-provider`, then archive `add-queue-backed-extraction-worker`. The independent `adopt-supabase-data-boundary` capability may archive as soon as its own implementation and review are complete.
+Delivery order is separate from archive order. A specialized change may be implemented and reviewed while the umbrella remains active, but it must not archive a `MODIFIED` requirement before the change that adds or owns that requirement. For the current `document-extraction` deltas, archive `define-first-release-family-health-experience` before `add-production-extraction-provider`, then archive `add-queue-backed-extraction-worker`. The independent `adopt-supabase-data-boundary`, `add-telegram-ingestion`, and `add-abha-integration` capabilities may archive as soon as their own implementation and review are complete.
 
 ## Change Workflow
 

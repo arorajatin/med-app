@@ -44,7 +44,7 @@ Graphs use report-linked metric observations, not medical-memory prose.
 
 ## Email and WhatsApp report ingestion
 
-Email and WhatsApp intake are excluded from V1. Create and approve a separate post-V1 OpenSpec change for each channel before accepting reports through it.
+Telegram (`add-telegram-ingestion`) is the first messaging intake channel and ABHA (`add-abha-integration`) is the first health-network integration, both tracked as separate active OpenSpec changes ahead of Chat. Email and WhatsApp intake remain deferred post-V1 and require separate OpenSpec changes before accepting reports through them.
 
 Each future change must decide the user journey, account and source authorization, supported report formats, report grouping, provider and security approach, privacy and residency requirements, profile assignment, provenance, deletion, failure handling, duplicate delivery, and testing. V1 makes no commitment to a provider, inbound-address scheme, phone-linking method, or transport design.
 

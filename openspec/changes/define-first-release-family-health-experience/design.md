@@ -27,7 +27,7 @@ Three active changes own production Postgres/private storage/RLS, the selected p
 - Implement longitudinal charts or automatically treat an interpretation of an unreviewed observation as a medical fact.
 - Infer, classify for users, or rule out a condition from medication identity, dosage, lab values, ranges, symptoms, or any other implicit association.
 - Select a conversational model or external search provider.
-- Implement document ingestion through email, Amazon SES, WhatsApp, or any other external connector. External connector ingestion requires a separate post-V1 change covering provider selection, account linking, authentication, source authorization, grouping, replay protection, and regional review.
+- Implement document ingestion through email, Amazon SES, WhatsApp, Telegram, or ABHA inside this change. Telegram and ABHA are tracked in their own active changes (`add-telegram-ingestion` and `add-abha-integration`); email and WhatsApp remain separate post-V1 changes covering provider selection, account linking, authentication, source authorization, grouping, replay protection, and regional review.
 - Add Chat side effects, post-creation AI-processing controls, arbitrary family-relationship graphs, public links, account export, or account deletion.
 
 ## Decisions

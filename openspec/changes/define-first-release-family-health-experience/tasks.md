@@ -5,10 +5,11 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 3. **Logical-document ingestion:** 1.4, 3.1-3.5, the upload portion of 3.8, 10.9, and 10.16. The matching and assignment portion of 3.8 completes in phase 4.
 4. **Normalized extraction and assignment:** 1.5, 3.6-3.7, and 4.1.
 5. **Observations, review, records, Feed, and Drive:** 4.3-4.10, 5.1-5.7, 7.2, and 10.10-10.12.
-6. **Production data, extraction, and worker integration:** 1.1-1.3, 4.2, and 4.11-4.12. Implement the specialized changes in the cross-change order documented in `openspec/README.md`.
-7. **Chat:** 6.1-6.6 and 10.13.
-8. **Release verification:** 7.4-7.5, 9.1-9.2, 9.4, and 10.14-10.15.
-9. **Post-V1 proposals:** 8.1-8.7; these are outside the V1 implementation path but must move to separate changes before this change can archive.
+6. **External intake integrations (before Chat):** implement the separate [Telegram ingestion](../add-telegram-ingestion/tasks.md) and [ABHA integration](../add-abha-integration/tasks.md) changes in parallel.
+7. **Production data, extraction, and worker integration:** 1.1-1.3, 4.2, and 4.11-4.12. Implement the specialized changes in the cross-change order documented in `openspec/README.md`.
+8. **Chat:** 6.1-6.6 and 10.13.
+9. **Release verification:** 7.4-7.5, 9.1-9.2, 9.4, and 10.14-10.15.
+10. **Post-V1 proposals:** 8.1-8.7; these are outside the V1 implementation path but must move to separate changes before this change can archive.
 
 ## 0. Immediate Condition-Safety Baseline
 
