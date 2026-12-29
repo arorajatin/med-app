@@ -5,6 +5,7 @@ from app.config import get_settings
 from app.database import configure_database, get_db, require_current_database_schema
 from app.document_inputs import MAX_DOCUMENT_BYTES
 from app.models import ExtractionJob
+from app.services.abha import purge_expired_abha_keys
 from app.services.extraction import run_extraction_job
 from app.services.telegram import (
     HttpTelegramBotClient,
@@ -25,6 +26,7 @@ def run_once() -> int:
         storage = LocalPrivateStorage(settings)
         extractor = MockExtractor()
         processed = 0
+        purge_expired_abha_keys(db)
         if is_telegram_configured(settings) and settings.telegram_bot_token:
             client = HttpTelegramBotClient(
                 bot_token=settings.telegram_bot_token,

@@ -422,7 +422,9 @@ export function ReportDetail({
                     ? "Camera capture"
                     : ingestion.source_channel === "telegram"
                       ? "Telegram"
-                      : "File upload"}
+                      : ingestion.source_channel === "abha"
+                        ? "ABHA"
+                        : "File upload"}
                 </dd>
               </div>
               <div>

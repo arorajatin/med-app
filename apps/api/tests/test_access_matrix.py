@@ -45,6 +45,9 @@ ACCOUNT_SCOPED_ROUTES = {
 
 WEBHOOK_ROUTES = {
     ("POST", "/webhooks/telegram"),
+    ("POST", "/webhooks/abdm/on-init"),
+    ("POST", "/webhooks/abdm/notify"),
+    ("POST", "/webhooks/abdm/data-push"),
 }
 
 
@@ -151,6 +154,20 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             None,
         ),
         ("GET", "/profiles/{profile_id}/records", f"/profiles/{profile_id}/records", None),
+        ("GET", "/profiles/{profile_id}/abha", f"/profiles/{profile_id}/abha", None),
+        (
+            "PUT",
+            "/profiles/{profile_id}/abha",
+            f"/profiles/{profile_id}/abha",
+            {"abha_address": "asha@abdm"},
+        ),
+        ("DELETE", "/profiles/{profile_id}/abha", f"/profiles/{profile_id}/abha", None),
+        (
+            "POST",
+            "/profiles/{profile_id}/abha/sync",
+            f"/profiles/{profile_id}/abha/sync",
+            {},
+        ),
         (
             "GET",
             "/profiles/{profile_id}/appointments",

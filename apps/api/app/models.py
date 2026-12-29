@@ -166,7 +166,7 @@ class Ingestion(Base):
     __table_args__ = (
         Index("uq_ingestions_id_account", "id", "account_id", unique=True),
         CheckConstraint(
-            "source_channel IN ('direct_file', 'camera', 'telegram')",
+            "source_channel IN ('direct_file', 'camera', 'telegram', 'abha')",
             name="ck_ingestions_source_channel",
         ),
     )
@@ -711,3 +711,161 @@ class TelegramMediaGroupPart(Base):
         ForeignKey("ingestions.id"), index=True, nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProfileAbhaLink(Base):
+    """Revocable one-to-one binding between an owned family profile and a verified ABHA address."""
+
+    __tablename__ = "profile_abha_links"
+    __table_args__ = (
+        ForeignKeyConstraint(["profile_id", "account_id"], ["profiles.id", "profiles.account_id"]),
+        ForeignKeyConstraint(
+            ["linked_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        Index("uq_profile_abha_links_id_account", "id", "account_id", unique=True),
+        Index(
+            "uq_profile_abha_links_active_profile",
+            "profile_id",
+            unique=True,
+            sqlite_where=text("revoked_at IS NULL"),
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        Index(
+            "uq_profile_abha_links_active_address",
+            "account_id",
+            "normalized_abha_address",
+            unique=True,
+            sqlite_where=text("revoked_at IS NULL"),
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    abha_address: Mapped[str] = mapped_column(String(255), nullable=False)
+    normalized_abha_address: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    abha_number_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    patient_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    linked_by_identity_id: Mapped[str] = mapped_column(String, nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AbhaConsentRequest(Base):
+    """Time-bounded ABDM HIU consent request scoped to one linked family profile."""
+
+    __tablename__ = "abha_consent_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(["profile_id", "account_id"], ["profiles.id", "profiles.account_id"]),
+        ForeignKeyConstraint(
+            ["link_id", "account_id"],
+            ["profile_abha_links.id", "profile_abha_links.account_id"],
+        ),
+        ForeignKeyConstraint(
+            ["requested_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        Index("uq_abha_consent_requests_id_account", "id", "account_id", unique=True),
+        CheckConstraint(
+            "status IN ('requested', 'acknowledged', 'granted', 'denied', 'expired', 'revoked', 'failed')",
+            name="ck_abha_consent_requests_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    link_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    requested_by_identity_id: Mapped[str] = mapped_column(String, nullable=False)
+    abdm_request_id: Mapped[str] = mapped_column(
+        String(128), unique=True, index=True, nullable=False
+    )
+    consent_request_id: Mapped[str | None] = mapped_column(
+        String(128), unique=True, index=True, nullable=True
+    )
+    consent_artefact_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="requested", nullable=False)
+    hi_types: Mapped[list] = mapped_column(JSON, nullable=False)
+    date_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    date_to: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class AbhaSyncRun(Base):
+    """One ABDM HIU health-information pull session and its ephemeral transfer key."""
+
+    __tablename__ = "abha_sync_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(["profile_id", "account_id"], ["profiles.id", "profiles.account_id"]),
+        ForeignKeyConstraint(
+            ["consent_request_id", "account_id"],
+            ["abha_consent_requests.id", "abha_consent_requests.account_id"],
+        ),
+        Index("uq_abha_sync_runs_id_account", "id", "account_id", unique=True),
+        CheckConstraint(
+            "status IN ('pending_consent', 'fetching', 'completed', 'partial', 'failed', 'expired', 'revoked')",
+            name="ck_abha_sync_runs_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    consent_request_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    transaction_id: Mapped[str | None] = mapped_column(
+        String(128), unique=True, index=True, nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(40), default="pending_consent", nullable=False)
+    ephemeral_public_key_b64: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ephemeral_nonce_b64: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ephemeral_private_key_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    key_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    imported_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deduplicated_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failure_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AbhaExternalDocument(Base):
+    """Deduplication and non-PHI deletion tombstone ledger for ABDM care-context documents."""
+
+    __tablename__ = "abha_external_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(["profile_id", "account_id"], ["profiles.id", "profiles.account_id"]),
+        ForeignKeyConstraint(
+            ["sync_run_id", "account_id"],
+            ["abha_sync_runs.id", "abha_sync_runs.account_id"],
+        ),
+        ForeignKeyConstraint(
+            ["ingestion_id", "account_id"],
+            ["ingestions.id", "ingestions.account_id"],
+        ),
+        UniqueConstraint(
+            "account_id",
+            "profile_id",
+            "external_document_ref",
+            name="uq_abha_external_doc_ref",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    sync_run_id: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
+    consent_artefact_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    care_context_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    external_document_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    ingestion_id: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

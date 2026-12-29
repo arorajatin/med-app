@@ -434,6 +434,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profile_id}/abha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile Abha */
+        get: operations["get_profile_abha_profiles__profile_id__abha_get"];
+        /** Put Profile Abha */
+        put: operations["put_profile_abha_profiles__profile_id__abha_put"];
+        post?: never;
+        /** Delete Profile Abha */
+        delete: operations["delete_profile_abha_profiles__profile_id__abha_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profiles/{profile_id}/abha/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Profile Abha Sync */
+        post: operations["post_profile_abha_sync_profiles__profile_id__abha_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles/{profile_id}/aliases": {
         parameters: {
             query?: never;
@@ -643,6 +679,57 @@ export interface paths {
         patch: operations["review_record_extraction_records__record_id__review_patch"];
         trace?: never;
     };
+    "/webhooks/abdm/data-push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Abdm Data Push */
+        post: operations["post_abdm_data_push_webhooks_abdm_data_push_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/abdm/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Abdm Notify */
+        post: operations["post_abdm_notify_webhooks_abdm_notify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/abdm/on-init": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Abdm On Init */
+        post: operations["post_abdm_on_init_webhooks_abdm_on_init_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/telegram": {
         parameters: {
             query?: never;
@@ -664,6 +751,156 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AbdmCallbackAck */
+        AbdmCallbackAck: {
+            /** Consent Request Id */
+            consent_request_id?: string | null;
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Status */
+            status: string;
+            /** Transaction Id */
+            transaction_id?: string | null;
+        };
+        /** AbdmDataPushAck */
+        AbdmDataPushAck: {
+            /** Deduplicated Count */
+            deduplicated_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Imported Count */
+            imported_count: number;
+            /** Ingestion Ids */
+            ingestion_ids?: string[];
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Status */
+            status: string;
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /** AbhaConsentStatusRead */
+        AbhaConsentStatusRead: {
+            /** Abdm Request Id */
+            abdm_request_id: string;
+            /** Consent Artefact Id */
+            consent_artefact_id?: string | null;
+            /** Consent Request Id */
+            consent_request_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Date From
+             * Format: date-time
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date-time
+             */
+            date_to: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Granted At */
+            granted_at?: string | null;
+            /** Hi Types */
+            hi_types: string[];
+            /** Id */
+            id: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** AbhaLinkRequest */
+        AbhaLinkRequest: {
+            /** Abha Address */
+            abha_address: string;
+        };
+        /** AbhaProfileStatusRead */
+        AbhaProfileStatusRead: {
+            /** Abha Address */
+            abha_address?: string | null;
+            /** Abha Number Last4 */
+            abha_number_last4?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Environment
+             * @enum {string}
+             */
+            environment: "sandbox" | "production";
+            latest_consent?: components["schemas"]["AbhaConsentStatusRead"] | null;
+            latest_sync?: components["schemas"]["AbhaSyncStatusRead"] | null;
+            /** Linked */
+            linked: boolean;
+            /** Linked At */
+            linked_at?: string | null;
+        };
+        /** AbhaSyncRequest */
+        AbhaSyncRequest: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Expires In Hours
+             * @default 24
+             */
+            expires_in_hours: number;
+            /** Hi Types */
+            hi_types?: ("DiagnosticReport" | "Prescription" | "DischargeSummary" | "OPConsultation")[];
+        };
+        /** AbhaSyncStatusRead */
+        AbhaSyncStatusRead: {
+            /** Consent Request Id */
+            consent_request_id: string;
+            /** Deduplicated Count */
+            deduplicated_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Failure Code */
+            failure_code?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Id */
+            id: string;
+            /** Imported Count */
+            imported_count: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Transaction Id */
+            transaction_id?: string | null;
+        };
+        /** AbhaSyncTriggerRead */
+        AbhaSyncTriggerRead: {
+            consent: components["schemas"]["AbhaConsentStatusRead"];
+            sync_run: components["schemas"]["AbhaSyncStatusRead"];
+        };
+        /** AbhaUnlinkRead */
+        AbhaUnlinkRead: {
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Unlinked */
+            unlinked: boolean;
+        };
         /** AccountRead */
         AccountRead: {
             /**
@@ -866,12 +1103,12 @@ export interface components {
              * Source Channel
              * @enum {string}
              */
-            source_channel: "direct_file" | "camera" | "telegram";
+            source_channel: "direct_file" | "camera" | "telegram" | "abha";
             /**
              * Source Label
              * @enum {string}
              */
-            source_label: "File upload" | "Camera capture" | "Telegram";
+            source_label: "File upload" | "Camera capture" | "Telegram" | "ABHA";
         };
         /** DriveRead */
         DriveRead: {
@@ -992,12 +1229,12 @@ export interface components {
              * Source Channel
              * @enum {string}
              */
-            source_channel: "direct_file" | "camera" | "telegram";
+            source_channel: "direct_file" | "camera" | "telegram" | "abha";
             /**
              * Source Label
              * @enum {string}
              */
-            source_label: "File upload" | "Camera capture" | "Telegram";
+            source_label: "File upload" | "Camera capture" | "Telegram" | "ABHA";
         };
         /** FeedRead */
         FeedRead: {
@@ -2341,6 +2578,138 @@ export interface operations {
             };
         };
     };
+    get_profile_abha_profiles__profile_id__abha_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbhaProfileStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_profile_abha_profiles__profile_id__abha_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbhaLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbhaProfileStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_profile_abha_profiles__profile_id__abha_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbhaUnlinkRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_profile_abha_sync_profiles__profile_id__abha_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AbhaSyncRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbhaSyncTriggerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_profile_aliases_profiles__profile_id__aliases_get: {
         parameters: {
             query?: never;
@@ -2797,6 +3166,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_abdm_data_push_webhooks_abdm_data_push_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbdmDataPushAck"];
+                };
+            };
+        };
+    };
+    post_abdm_notify_webhooks_abdm_notify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbdmCallbackAck"];
+                };
+            };
+        };
+    };
+    post_abdm_on_init_webhooks_abdm_on_init_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbdmCallbackAck"];
                 };
             };
         };

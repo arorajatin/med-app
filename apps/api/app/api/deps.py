@@ -4,6 +4,13 @@ from app.ai.base import Extractor
 from app.ai.mock_provider import MockExtractor
 from app.config import Settings, get_settings
 from app.document_inputs import MAX_DOCUMENT_BYTES
+from app.services.abha import (
+    AbdmGatewayClient,
+    FakeAbdmGatewayClient,
+    HttpAbdmGatewayClient,
+    is_abha_configured,
+    verify_abdm_callback_auth,
+)
 from app.services.telegram import (
     HttpTelegramBotClient,
     TelegramBotClient,
@@ -39,4 +46,42 @@ def get_telegram_client(settings: Settings = Depends(get_settings)) -> TelegramB
     return HttpTelegramBotClient(
         bot_token=settings.telegram_bot_token,
         max_download_bytes=min(settings.max_upload_bytes, MAX_DOCUMENT_BYTES),
+    )
+
+
+async def require_abdm_callback_auth(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    raw_body = await request.body()
+    verify_abdm_callback_auth(
+        provided_secret=request.headers.get("x-abdm-callback-secret"),
+        provided_signature=request.headers.get("x-abdm-signature"),
+        raw_body=raw_body,
+        settings=settings,
+    )
+
+
+def get_abdm_gateway_client(
+    settings: Settings = Depends(get_settings),
+) -> AbdmGatewayClient | None:
+    if not is_abha_configured(settings):
+        return None
+    if settings.abha_use_fake_adapter:
+        return FakeAbdmGatewayClient(
+            environment=settings.environment,
+            abdm_env=settings.abdm_env,
+        )
+    assert settings.abdm_gateway_base_url is not None
+    assert settings.abdm_client_id is not None
+    assert settings.abdm_client_secret is not None
+    assert settings.abdm_hiu_id is not None
+    assert settings.abdm_data_push_url is not None
+    return HttpAbdmGatewayClient(
+        base_url=settings.abdm_gateway_base_url,
+        client_id=settings.abdm_client_id,
+        client_secret=settings.abdm_client_secret,
+        hiu_id=settings.abdm_hiu_id,
+        abdm_env=settings.abdm_env,
+        data_push_url=settings.abdm_data_push_url,
     )

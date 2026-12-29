@@ -14,15 +14,18 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app import models
 from app.ai.base import Extractor
 from app.api.deps import (
+    get_abdm_gateway_client,
     get_extractor,
     get_storage,
     get_telegram_client,
+    require_abdm_callback_auth,
     require_telegram_webhook_secret,
 )
 from app.auth import get_current_user
@@ -35,6 +38,16 @@ from app.document_inputs import (
     UploadValidationError,
 )
 from app.schemas import (
+    AbdmCallbackAck,
+    AbdmDataPushAck,
+    AbdmDataPushPayload,
+    AbdmNotifyPayload,
+    AbdmOnInitPayload,
+    AbhaLinkRequest,
+    AbhaProfileStatusRead,
+    AbhaSyncRequest,
+    AbhaSyncTriggerRead,
+    AbhaUnlinkRead,
     AccountRead,
     AppointmentCreate,
     AppointmentRead,
@@ -72,6 +85,17 @@ from app.schemas import (
     TelegramLinkStatusRead,
     TelegramUnlinkRead,
     TelegramWebhookAck,
+)
+from app.services.abha import (
+    AbdmGatewayClient,
+    get_profile_abha_status,
+    handle_abdm_data_push,
+    handle_abdm_notify,
+    handle_abdm_on_init,
+    link_profile_abha,
+    require_abha_enabled,
+    trigger_profile_abha_sync,
+    unlink_profile_abha,
 )
 from app.services.accounts import AccountContext, resolve_account_context
 from app.services.appointments import generate_checklist
@@ -973,6 +997,204 @@ async def post_telegram_webhook(
         extractor=extractor,
         client=telegram_client,
     )
+
+
+@router.get("/profiles/{profile_id}/abha", response_model=AbhaProfileStatusRead)
+def get_profile_abha(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> AbhaProfileStatusRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return get_profile_abha_status(
+        db,
+        account_id=account_id,
+        profile_id=profile_id,
+        settings=settings,
+    )
+
+
+@router.put("/profiles/{profile_id}/abha", response_model=AbhaProfileStatusRead)
+def put_profile_abha(
+    profile_id: str,
+    payload: AbhaLinkRequest,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    gateway: AbdmGatewayClient | None = Depends(get_abdm_gateway_client),
+) -> AbhaProfileStatusRead:
+    context = _account_context(db, user=user, settings=settings)
+    require_profile(db, account_id=context.account.id, profile_id=profile_id)
+    require_abha_enabled(settings)
+    if gateway is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="ABHA integration is not enabled.",
+        )
+    return link_profile_abha(
+        db,
+        account_id=context.account.id,
+        profile_id=profile_id,
+        identity_id=context.identity.id,
+        abha_address=payload.abha_address,
+        settings=settings,
+        gateway=gateway,
+    )
+
+
+@router.delete("/profiles/{profile_id}/abha", response_model=AbhaUnlinkRead)
+def delete_profile_abha(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> AbhaUnlinkRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return unlink_profile_abha(
+        db,
+        account_id=account_id,
+        profile_id=profile_id,
+        settings=settings,
+    )
+
+
+@router.post(
+    "/profiles/{profile_id}/abha/sync",
+    response_model=AbhaSyncTriggerRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_profile_abha_sync(
+    profile_id: str,
+    payload: AbhaSyncRequest | None = None,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    gateway: AbdmGatewayClient | None = Depends(get_abdm_gateway_client),
+) -> AbhaSyncTriggerRead:
+    context = _account_context(db, user=user, settings=settings)
+    require_profile(db, account_id=context.account.id, profile_id=profile_id)
+    require_abha_enabled(settings)
+    if gateway is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="ABHA integration is not enabled.",
+        )
+    return trigger_profile_abha_sync(
+        db,
+        account_id=context.account.id,
+        profile_id=profile_id,
+        identity_id=context.identity.id,
+        payload=payload or AbhaSyncRequest(),
+        settings=settings,
+        gateway=gateway,
+    )
+
+
+@router.post(
+    "/webhooks/abdm/on-init",
+    response_model=AbdmCallbackAck,
+    dependencies=[Depends(require_abdm_callback_auth)],
+)
+async def post_abdm_on_init(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AbdmCallbackAck:
+    raw_payload = await _parse_abdm_callback_json(request)
+    try:
+        payload = AbdmOnInitPayload.model_validate(raw_payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid ABDM on-init callback payload.",
+        ) from exc
+    return await run_in_threadpool(
+        handle_abdm_on_init,
+        db,
+        payload=payload,
+        settings=settings,
+    )
+
+
+@router.post(
+    "/webhooks/abdm/notify",
+    response_model=AbdmCallbackAck,
+    dependencies=[Depends(require_abdm_callback_auth)],
+)
+async def post_abdm_notify(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    gateway: AbdmGatewayClient | None = Depends(get_abdm_gateway_client),
+) -> AbdmCallbackAck:
+    require_abha_enabled(settings)
+    if gateway is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="ABHA integration is not enabled.",
+        )
+    raw_payload = await _parse_abdm_callback_json(request)
+    try:
+        payload = AbdmNotifyPayload.model_validate(raw_payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid ABDM notify callback payload.",
+        ) from exc
+    return await run_in_threadpool(
+        handle_abdm_notify,
+        db,
+        payload=payload,
+        settings=settings,
+        gateway=gateway,
+    )
+
+
+@router.post(
+    "/webhooks/abdm/data-push",
+    response_model=AbdmDataPushAck,
+    dependencies=[Depends(require_abdm_callback_auth)],
+)
+async def post_abdm_data_push(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalPrivateStorage = Depends(get_storage),
+    extractor: Extractor = Depends(get_extractor),
+) -> AbdmDataPushAck:
+    raw_payload = await _parse_abdm_callback_json(request)
+    try:
+        payload = AbdmDataPushPayload.model_validate(raw_payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid ABDM data-push callback payload.",
+        ) from exc
+    return await run_in_threadpool(
+        handle_abdm_data_push,
+        db,
+        payload=payload,
+        settings=settings,
+        storage=storage,
+        extractor=extractor,
+    )
+
+
+async def _parse_abdm_callback_json(request: Request) -> dict:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid ABDM callback JSON payload.",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid ABDM callback JSON payload.",
+        )
+    return payload
 
 
 def _account_context(db: Session, *, user: CurrentUser, settings: Settings) -> AccountContext:

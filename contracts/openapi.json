@@ -1,6 +1,461 @@
 {
   "components": {
     "schemas": {
+      "AbdmCallbackAck": {
+        "properties": {
+          "consent_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Request Id"
+          },
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AbdmCallbackAck",
+        "type": "object"
+      },
+      "AbdmDataPushAck": {
+        "properties": {
+          "deduplicated_count": {
+            "title": "Deduplicated Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "ingestion_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ingestion Ids",
+            "type": "array"
+          },
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "transaction_id",
+          "imported_count",
+          "deduplicated_count",
+          "failed_count"
+        ],
+        "title": "AbdmDataPushAck",
+        "type": "object"
+      },
+      "AbhaConsentStatusRead": {
+        "properties": {
+          "abdm_request_id": {
+            "title": "Abdm Request Id",
+            "type": "string"
+          },
+          "consent_artefact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Artefact Id"
+          },
+          "consent_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Request Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date-time",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date-time",
+            "title": "Date To",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "granted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted At"
+          },
+          "hi_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hi Types",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "abdm_request_id",
+          "status",
+          "hi_types",
+          "date_from",
+          "date_to",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "AbhaConsentStatusRead",
+        "type": "object"
+      },
+      "AbhaLinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "abha_address": {
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Abha Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "abha_address"
+        ],
+        "title": "AbhaLinkRequest",
+        "type": "object"
+      },
+      "AbhaProfileStatusRead": {
+        "properties": {
+          "abha_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abha Address"
+          },
+          "abha_number_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abha Number Last4"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "environment": {
+            "enum": [
+              "sandbox",
+              "production"
+            ],
+            "title": "Environment",
+            "type": "string"
+          },
+          "latest_consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbhaConsentStatusRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbhaSyncStatusRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "linked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked At"
+          }
+        },
+        "required": [
+          "enabled",
+          "environment",
+          "linked"
+        ],
+        "title": "AbhaProfileStatusRead",
+        "type": "object"
+      },
+      "AbhaSyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "expires_in_hours": {
+            "default": 24,
+            "maximum": 168.0,
+            "minimum": 1.0,
+            "title": "Expires In Hours",
+            "type": "integer"
+          },
+          "hi_types": {
+            "items": {
+              "enum": [
+                "DiagnosticReport",
+                "Prescription",
+                "DischargeSummary",
+                "OPConsultation"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Hi Types",
+            "type": "array"
+          }
+        },
+        "title": "AbhaSyncRequest",
+        "type": "object"
+      },
+      "AbhaSyncStatusRead": {
+        "properties": {
+          "consent_request_id": {
+            "title": "Consent Request Id",
+            "type": "string"
+          },
+          "deduplicated_count": {
+            "title": "Deduplicated Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          }
+        },
+        "required": [
+          "id",
+          "consent_request_id",
+          "status",
+          "imported_count",
+          "deduplicated_count",
+          "failed_count",
+          "started_at"
+        ],
+        "title": "AbhaSyncStatusRead",
+        "type": "object"
+      },
+      "AbhaSyncTriggerRead": {
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/AbhaConsentStatusRead"
+          },
+          "sync_run": {
+            "$ref": "#/components/schemas/AbhaSyncStatusRead"
+          }
+        },
+        "required": [
+          "consent",
+          "sync_run"
+        ],
+        "title": "AbhaSyncTriggerRead",
+        "type": "object"
+      },
+      "AbhaUnlinkRead": {
+        "properties": {
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "unlinked": {
+            "title": "Unlinked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unlinked"
+        ],
+        "title": "AbhaUnlinkRead",
+        "type": "object"
+      },
       "AccountRead": {
         "properties": {
           "created_at": {
@@ -559,7 +1014,8 @@
             "enum": [
               "direct_file",
               "camera",
-              "telegram"
+              "telegram",
+              "abha"
             ],
             "title": "Source Channel",
             "type": "string"
@@ -568,7 +1024,8 @@
             "enum": [
               "File upload",
               "Camera capture",
-              "Telegram"
+              "Telegram",
+              "ABHA"
             ],
             "title": "Source Label",
             "type": "string"
@@ -977,7 +1434,8 @@
             "enum": [
               "direct_file",
               "camera",
-              "telegram"
+              "telegram",
+              "abha"
             ],
             "title": "Source Channel",
             "type": "string"
@@ -986,7 +1444,8 @@
             "enum": [
               "File upload",
               "Camera capture",
-              "Telegram"
+              "Telegram",
+              "ABHA"
             ],
             "title": "Source Label",
             "type": "string"
@@ -3848,6 +4307,185 @@
         "summary": "Get Profile"
       }
     },
+    "/profiles/{profile_id}/abha": {
+      "delete": {
+        "operationId": "delete_profile_abha_profiles__profile_id__abha_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbhaUnlinkRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Profile Abha"
+      },
+      "get": {
+        "operationId": "get_profile_abha_profiles__profile_id__abha_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbhaProfileStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile Abha"
+      },
+      "put": {
+        "operationId": "put_profile_abha_profiles__profile_id__abha_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbhaLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbhaProfileStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Profile Abha"
+      }
+    },
+    "/profiles/{profile_id}/abha/sync": {
+      "post": {
+        "operationId": "post_profile_abha_sync_profiles__profile_id__abha_sync_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AbhaSyncRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbhaSyncTriggerRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Profile Abha Sync"
+      }
+    },
     "/profiles/{profile_id}/aliases": {
       "get": {
         "operationId": "get_profile_aliases_profiles__profile_id__aliases_get",
@@ -4515,6 +5153,60 @@
           }
         },
         "summary": "Review Record Extraction"
+      }
+    },
+    "/webhooks/abdm/data-push": {
+      "post": {
+        "operationId": "post_abdm_data_push_webhooks_abdm_data_push_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbdmDataPushAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Abdm Data Push"
+      }
+    },
+    "/webhooks/abdm/notify": {
+      "post": {
+        "operationId": "post_abdm_notify_webhooks_abdm_notify_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbdmCallbackAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Abdm Notify"
+      }
+    },
+    "/webhooks/abdm/on-init": {
+      "post": {
+        "operationId": "post_abdm_on_init_webhooks_abdm_on_init_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbdmCallbackAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Abdm On Init"
       }
     },
     "/webhooks/telegram": {

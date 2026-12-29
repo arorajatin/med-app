@@ -12,13 +12,14 @@ from app.services.memory import filter_permitted_memory_facts
 from app.storage import LocalPrivateStorage
 
 DriveGroupBy = Literal["month", "condition"]
-DriveSourceChannel = Literal["direct_file", "camera", "telegram"]
-DriveSourceLabel = Literal["File upload", "Camera capture", "Telegram"]
+DriveSourceChannel = Literal["direct_file", "camera", "telegram", "abha"]
+DriveSourceLabel = Literal["File upload", "Camera capture", "Telegram", "ABHA"]
 
 SOURCE_LABELS: dict[DriveSourceChannel, DriveSourceLabel] = {
     "direct_file": "File upload",
     "camera": "Camera capture",
     "telegram": "Telegram",
+    "abha": "ABHA",
 }
 
 
@@ -65,6 +66,8 @@ def list_drive(
             if ingestion.source_channel == "camera"
             else "telegram"
             if ingestion.source_channel == "telegram"
+            else "abha"
+            if ingestion.source_channel == "abha"
             else "direct_file"
         )
         items_by_record[record.id] = DriveItemRead(
@@ -546,6 +549,23 @@ def delete_ingestion(
             models.TelegramMediaGroupPart.account_id == account_id,
         )
         .delete(synchronize_session=False)
+    )
+    # Tombstone ABHA external document references without PHI so late/replayed callbacks
+    # never resurrect a deleted report.
+    (
+        db.query(models.AbhaExternalDocument)
+        .filter(
+            models.AbhaExternalDocument.ingestion_id == ingestion.id,
+            models.AbhaExternalDocument.account_id == account_id,
+        )
+        .update(
+            {
+                models.AbhaExternalDocument.deleted_at: now,
+                models.AbhaExternalDocument.care_context_ref: "deleted",
+                models.AbhaExternalDocument.consent_artefact_id: None,
+            },
+            synchronize_session=False,
+        )
     )
 
     # Scrub sensitive source provenance filenames/hashes while keeping keys until storage purge succeeds.

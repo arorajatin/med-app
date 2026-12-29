@@ -211,7 +211,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "source_channel IN ('direct_file', 'camera', 'telegram')",
+            "source_channel IN ('direct_file', 'camera', 'telegram', 'abha')",
             name="ck_ingestions_source_channel",
         ),
         sa.ForeignKeyConstraint(
@@ -1093,11 +1093,383 @@ def upgrade() -> None:
         ["telegram_user_id"],
         unique=False,
     )
+    op.create_table(
+        "profile_abha_links",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("profile_id", sa.String(), nullable=False),
+        sa.Column("abha_address", sa.String(length=255), nullable=False),
+        sa.Column("normalized_abha_address", sa.String(length=255), nullable=False),
+        sa.Column("abha_number_last4", sa.String(length=4), nullable=True),
+        sa.Column("patient_name", sa.String(length=240), nullable=True),
+        sa.Column("verified_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("linked_by_identity_id", sa.String(), nullable=False),
+        sa.Column("linked_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "account_id"],
+            ["profiles.id", "profiles.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["linked_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_profile_abha_links_account_id"),
+        "profile_abha_links",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_profile_abha_links_profile_id"),
+        "profile_abha_links",
+        ["profile_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_profile_abha_links_normalized_abha_address"),
+        "profile_abha_links",
+        ["normalized_abha_address"],
+        unique=False,
+    )
+    op.create_index(
+        "uq_profile_abha_links_id_account",
+        "profile_abha_links",
+        ["id", "account_id"],
+        unique=True,
+    )
+    op.create_index(
+        "uq_profile_abha_links_active_profile",
+        "profile_abha_links",
+        ["profile_id"],
+        unique=True,
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.create_index(
+        "uq_profile_abha_links_active_address",
+        "profile_abha_links",
+        ["account_id", "normalized_abha_address"],
+        unique=True,
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.create_table(
+        "abha_consent_requests",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("profile_id", sa.String(), nullable=False),
+        sa.Column("link_id", sa.String(), nullable=False),
+        sa.Column("requested_by_identity_id", sa.String(), nullable=False),
+        sa.Column("abdm_request_id", sa.String(length=128), nullable=False),
+        sa.Column("consent_request_id", sa.String(length=128), nullable=True),
+        sa.Column("consent_artefact_id", sa.String(length=128), nullable=True),
+        sa.Column("status", sa.String(length=40), nullable=False),
+        sa.Column("hi_types", sa.JSON(), nullable=False),
+        sa.Column("date_from", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("date_to", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("granted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "status IN ('requested', 'acknowledged', 'granted', 'denied', 'expired', 'revoked', 'failed')",
+            name="ck_abha_consent_requests_status",
+        ),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "account_id"],
+            ["profiles.id", "profiles.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["link_id", "account_id"],
+            ["profile_abha_links.id", "profile_abha_links.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["requested_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_account_id"),
+        "abha_consent_requests",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_profile_id"),
+        "abha_consent_requests",
+        ["profile_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_link_id"),
+        "abha_consent_requests",
+        ["link_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_abdm_request_id"),
+        "abha_consent_requests",
+        ["abdm_request_id"],
+        unique=True,
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_consent_request_id"),
+        "abha_consent_requests",
+        ["consent_request_id"],
+        unique=True,
+    )
+    op.create_index(
+        op.f("ix_abha_consent_requests_consent_artefact_id"),
+        "abha_consent_requests",
+        ["consent_artefact_id"],
+        unique=False,
+    )
+    op.create_index(
+        "uq_abha_consent_requests_id_account",
+        "abha_consent_requests",
+        ["id", "account_id"],
+        unique=True,
+    )
+    op.create_table(
+        "abha_sync_runs",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("profile_id", sa.String(), nullable=False),
+        sa.Column("consent_request_id", sa.String(), nullable=False),
+        sa.Column("transaction_id", sa.String(length=128), nullable=True),
+        sa.Column("status", sa.String(length=40), nullable=False),
+        sa.Column("ephemeral_public_key_b64", sa.Text(), nullable=True),
+        sa.Column("ephemeral_nonce_b64", sa.String(length=128), nullable=True),
+        sa.Column("ephemeral_private_key_pem", sa.Text(), nullable=True),
+        sa.Column("key_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("imported_count", sa.Integer(), nullable=False),
+        sa.Column("deduplicated_count", sa.Integer(), nullable=False),
+        sa.Column("failed_count", sa.Integer(), nullable=False),
+        sa.Column("failure_code", sa.String(length=80), nullable=True),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.CheckConstraint(
+            "status IN ('pending_consent', 'fetching', 'completed', 'partial', 'failed', 'expired', 'revoked')",
+            name="ck_abha_sync_runs_status",
+        ),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "account_id"],
+            ["profiles.id", "profiles.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["consent_request_id", "account_id"],
+            ["abha_consent_requests.id", "abha_consent_requests.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_abha_sync_runs_account_id"),
+        "abha_sync_runs",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_sync_runs_profile_id"),
+        "abha_sync_runs",
+        ["profile_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_sync_runs_consent_request_id"),
+        "abha_sync_runs",
+        ["consent_request_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_sync_runs_transaction_id"),
+        "abha_sync_runs",
+        ["transaction_id"],
+        unique=True,
+    )
+    op.create_index(
+        "uq_abha_sync_runs_id_account",
+        "abha_sync_runs",
+        ["id", "account_id"],
+        unique=True,
+    )
+    op.create_table(
+        "abha_external_documents",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("profile_id", sa.String(), nullable=False),
+        sa.Column("sync_run_id", sa.String(), nullable=True),
+        sa.Column("consent_artefact_id", sa.String(length=128), nullable=True),
+        sa.Column("care_context_ref", sa.String(length=255), nullable=False),
+        sa.Column("external_document_ref", sa.String(length=255), nullable=False),
+        sa.Column("ingestion_id", sa.String(), nullable=True),
+        sa.Column("imported_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "account_id"],
+            ["profiles.id", "profiles.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["sync_run_id", "account_id"],
+            ["abha_sync_runs.id", "abha_sync_runs.account_id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["ingestion_id", "account_id"],
+            ["ingestions.id", "ingestions.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint(
+            "account_id",
+            "profile_id",
+            "external_document_ref",
+            name="uq_abha_external_doc_ref",
+        ),
+    )
+    op.create_index(
+        op.f("ix_abha_external_documents_account_id"),
+        "abha_external_documents",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_external_documents_profile_id"),
+        "abha_external_documents",
+        ["profile_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_external_documents_sync_run_id"),
+        "abha_external_documents",
+        ["sync_run_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_abha_external_documents_ingestion_id"),
+        "abha_external_documents",
+        ["ingestion_id"],
+        unique=False,
+    )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index(
+        op.f("ix_abha_external_documents_ingestion_id"),
+        table_name="abha_external_documents",
+    )
+    op.drop_index(
+        op.f("ix_abha_external_documents_sync_run_id"),
+        table_name="abha_external_documents",
+    )
+    op.drop_index(
+        op.f("ix_abha_external_documents_profile_id"),
+        table_name="abha_external_documents",
+    )
+    op.drop_index(
+        op.f("ix_abha_external_documents_account_id"),
+        table_name="abha_external_documents",
+    )
+    op.drop_table("abha_external_documents")
+    op.drop_index(
+        "uq_abha_sync_runs_id_account",
+        table_name="abha_sync_runs",
+    )
+    op.drop_index(
+        op.f("ix_abha_sync_runs_transaction_id"),
+        table_name="abha_sync_runs",
+    )
+    op.drop_index(
+        op.f("ix_abha_sync_runs_consent_request_id"),
+        table_name="abha_sync_runs",
+    )
+    op.drop_index(
+        op.f("ix_abha_sync_runs_profile_id"),
+        table_name="abha_sync_runs",
+    )
+    op.drop_index(
+        op.f("ix_abha_sync_runs_account_id"),
+        table_name="abha_sync_runs",
+    )
+    op.drop_table("abha_sync_runs")
+    op.drop_index(
+        "uq_abha_consent_requests_id_account",
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_consent_artefact_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_consent_request_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_abdm_request_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_link_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_profile_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_index(
+        op.f("ix_abha_consent_requests_account_id"),
+        table_name="abha_consent_requests",
+    )
+    op.drop_table("abha_consent_requests")
+    op.drop_index(
+        "uq_profile_abha_links_active_address",
+        table_name="profile_abha_links",
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.drop_index(
+        "uq_profile_abha_links_active_profile",
+        table_name="profile_abha_links",
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.drop_index(
+        "uq_profile_abha_links_id_account",
+        table_name="profile_abha_links",
+    )
+    op.drop_index(
+        op.f("ix_profile_abha_links_normalized_abha_address"),
+        table_name="profile_abha_links",
+    )
+    op.drop_index(
+        op.f("ix_profile_abha_links_profile_id"),
+        table_name="profile_abha_links",
+    )
+    op.drop_index(
+        op.f("ix_profile_abha_links_account_id"),
+        table_name="profile_abha_links",
+    )
+    op.drop_table("profile_abha_links")
     op.drop_index(
         op.f("ix_telegram_media_group_parts_telegram_user_id"),
         table_name="telegram_media_group_parts",

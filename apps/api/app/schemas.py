@@ -207,8 +207,8 @@ class FeedItemRead(BaseModel):
     record_id: str | None
     profile: ProfileRead | None
     display_filename: str
-    source_channel: Literal["direct_file", "camera", "telegram"]
-    source_label: Literal["File upload", "Camera capture", "Telegram"]
+    source_channel: Literal["direct_file", "camera", "telegram", "abha"]
+    source_label: Literal["File upload", "Camera capture", "Telegram", "ABHA"]
     completed_at: datetime
     report_date: date | None
     assignment_state: str
@@ -228,8 +228,8 @@ class DriveItemRead(BaseModel):
     record_id: str
     profile: ProfileRead
     display_filename: str
-    source_channel: Literal["direct_file", "camera", "telegram"]
-    source_label: Literal["File upload", "Camera capture", "Telegram"]
+    source_channel: Literal["direct_file", "camera", "telegram", "abha"]
+    source_label: Literal["File upload", "Camera capture", "Telegram", "ABHA"]
     completed_at: datetime
     report_date: date | None
     record_type: str | None
@@ -580,3 +580,151 @@ class TelegramWebhookAck(BaseModel):
     ok: bool = True
     status: str
     ingestion_id: str | None = None
+
+
+AbhaHiType = Literal["DiagnosticReport", "Prescription", "DischargeSummary", "OPConsultation"]
+
+
+def _default_abha_hi_types() -> list[AbhaHiType]:
+    return [
+        "DiagnosticReport",
+        "Prescription",
+        "DischargeSummary",
+        "OPConsultation",
+    ]
+
+
+class AbhaLinkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    abha_address: str = Field(min_length=5, max_length=255)
+
+
+class AbhaConsentStatusRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    abdm_request_id: str
+    consent_request_id: str | None = None
+    consent_artefact_id: str | None = None
+    status: str
+    hi_types: list[str]
+    date_from: datetime
+    date_to: datetime
+    expires_at: datetime
+    granted_at: datetime | None = None
+    revoked_at: datetime | None = None
+    created_at: datetime
+
+
+class AbhaSyncStatusRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    consent_request_id: str
+    transaction_id: str | None = None
+    status: str
+    imported_count: int
+    deduplicated_count: int
+    failed_count: int
+    failure_code: str | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class AbhaProfileStatusRead(BaseModel):
+    enabled: bool
+    environment: Literal["sandbox", "production"]
+    linked: bool
+    abha_address: str | None = None
+    abha_number_last4: str | None = None
+    linked_at: datetime | None = None
+    latest_consent: AbhaConsentStatusRead | None = None
+    latest_sync: AbhaSyncStatusRead | None = None
+
+
+class AbhaUnlinkRead(BaseModel):
+    unlinked: bool
+    revoked_at: datetime | None = None
+
+
+class AbhaSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hi_types: list[AbhaHiType] = Field(
+        default_factory=_default_abha_hi_types,
+        min_length=1,
+        max_length=4,
+    )
+    date_from: datetime | None = None
+    date_to: datetime | None = None
+    expires_in_hours: int = Field(default=24, ge=1, le=168)
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if (
+            self.date_from is not None
+            and self.date_to is not None
+            and self.date_from >= self.date_to
+        ):
+            raise ValueError("date_from must be earlier than date_to.")
+        return self
+
+
+class AbhaSyncTriggerRead(BaseModel):
+    consent: AbhaConsentStatusRead
+    sync_run: AbhaSyncStatusRead
+
+
+class AbdmOnInitPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    abdm_request_id: str = Field(min_length=1, max_length=128)
+    consent_request_id: str | None = Field(default=None, max_length=128)
+    error_code: str | None = Field(default=None, max_length=80)
+
+
+class AbdmNotifyPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    consent_request_id: str | None = Field(default=None, max_length=128)
+    abdm_request_id: str | None = Field(default=None, max_length=128)
+    status: Literal["GRANTED", "DENIED", "EXPIRED", "REVOKED"]
+    consent_artefact_id: str | None = Field(default=None, max_length=128)
+    expires_at: datetime | None = None
+
+
+class AbdmEncryptedEntry(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    care_context_ref: str = Field(min_length=1, max_length=255)
+    external_document_ref: str = Field(min_length=1, max_length=255)
+    media_type: str = Field(default="application/fhir+json", max_length=160)
+    filename: str | None = Field(default=None, max_length=260)
+    ciphertext_b64: str = Field(min_length=1, max_length=25_000_000)
+    sender_public_key_b64: str = Field(min_length=1, max_length=256)
+    sender_nonce_b64: str = Field(min_length=1, max_length=256)
+
+
+class AbdmDataPushPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    transaction_id: str = Field(min_length=1, max_length=128)
+    entries: list[AbdmEncryptedEntry] = Field(min_length=1, max_length=50)
+
+
+class AbdmCallbackAck(BaseModel):
+    ok: bool = True
+    status: str
+    consent_request_id: str | None = None
+    transaction_id: str | None = None
+
+
+class AbdmDataPushAck(BaseModel):
+    ok: bool = True
+    status: str
+    transaction_id: str
+    imported_count: int
+    deduplicated_count: int
+    failed_count: int
+    ingestion_ids: list[str] = Field(default_factory=list)

@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  getProfileAbhaStatus,
+  linkProfileAbha,
+  triggerProfileAbhaSync,
+  unlinkProfileAbha,
+  type AbhaProfileStatus,
+} from "../api/abha";
 import { ApiError } from "../api/client";
 import { listProfiles } from "../api/profiles";
 import {
@@ -18,7 +25,308 @@ interface FamilySpaceProps {
   onUnauthenticated: () => void;
 }
 
+interface ProfileAbhaPanelProps {
+  profile: ProfileRead;
+  onUnauthenticated: () => void;
+}
+
 const LOAD_FAILED = "Could not load your family profiles.";
+
+function formatAbhaStatusLabel(status: string): string {
+  switch (status) {
+    case "requested":
+      return "Consent requested";
+    case "acknowledged":
+      return "Awaiting approval";
+    case "granted":
+      return "Consent granted";
+    case "denied":
+      return "Consent denied";
+    case "expired":
+      return "Consent expired";
+    case "revoked":
+      return "Consent revoked";
+    case "pending_consent":
+      return "Waiting for consent";
+    case "fetching":
+      return "Fetching records";
+    case "completed":
+      return "Sync completed";
+    case "partial":
+      return "Sync completed with warnings";
+    case "failed":
+      return "Sync failed";
+    default:
+      return status;
+  }
+}
+
+function ProfileAbhaCard({ profile, onUnauthenticated }: ProfileAbhaPanelProps) {
+  const [status, setStatus] = useState<AbhaProfileStatus | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<"link" | "sync" | "unlink" | "refresh" | null>(
+    null,
+  );
+  const [addressDraft, setAddressDraft] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProfileAbhaStatus(profile.id)
+      .then((loaded) => {
+        if (cancelled) {
+          return;
+        }
+        setStatus(loaded);
+        setUnavailable(false);
+        setError(null);
+        setPendingAction((current) => (current === "refresh" ? null : current));
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setPendingAction((current) => (current === "refresh" ? null : current));
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthenticated();
+          return;
+        }
+        if (cause instanceof ApiError && cause.status === 503) {
+          setUnavailable(true);
+          setStatus(null);
+          setError(null);
+          return;
+        }
+        setUnavailable(false);
+        setError(cause instanceof ApiError ? cause.message : "Could not load ABHA status.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, onUnauthenticated, reloadCount]);
+
+  async function handleLink(event: FormEvent) {
+    event.preventDefault();
+    const cleaned = addressDraft.trim();
+    if (!cleaned) {
+      setError("Enter an ABHA address such as name@abdm.");
+      return;
+    }
+    setPendingAction("link");
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await linkProfileAbha(profile.id, cleaned);
+      setStatus(updated);
+      setAddressDraft("");
+      setNotice("ABHA address verified and linked.");
+    } catch (cause: unknown) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthenticated();
+        return;
+      }
+      if (cause instanceof ApiError && cause.status === 503) {
+        setUnavailable(true);
+        setStatus(null);
+        return;
+      }
+      setError(cause instanceof ApiError ? cause.message : "Could not link ABHA address.");
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function handleUnlink() {
+    setPendingAction("unlink");
+    setError(null);
+    setNotice(null);
+    try {
+      await unlinkProfileAbha(profile.id);
+      setNotice("ABHA address unlinked. Existing local reports stay in your vault.");
+      setReloadCount((count) => count + 1);
+    } catch (cause: unknown) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthenticated();
+        return;
+      }
+      if (cause instanceof ApiError && cause.status === 503) {
+        setUnavailable(true);
+        setStatus(null);
+        return;
+      }
+      setError(cause instanceof ApiError ? cause.message : "Could not unlink ABHA address.");
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function handleSync() {
+    setPendingAction("sync");
+    setError(null);
+    setNotice(null);
+    try {
+      await triggerProfileAbhaSync(profile.id);
+      setNotice("ABHA consent request sent. Approve it in your ABHA app to pull records.");
+      setReloadCount((count) => count + 1);
+    } catch (cause: unknown) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthenticated();
+        return;
+      }
+      if (cause instanceof ApiError && cause.status === 503) {
+        setUnavailable(true);
+        setStatus(null);
+        return;
+      }
+      setError(cause instanceof ApiError ? cause.message : "Could not start ABHA sync.");
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  const inputId = `abha-address-${profile.id}`;
+  const isBusy = pendingAction !== null;
+  const syncSummaryParts: string[] = [];
+  if (status?.latest_sync) {
+    if (status.latest_sync.imported_count > 0) {
+      syncSummaryParts.push(`${status.latest_sync.imported_count} imported`);
+    }
+    if (status.latest_sync.deduplicated_count > 0) {
+      syncSummaryParts.push(`${status.latest_sync.deduplicated_count} skipped`);
+    }
+    if (status.latest_sync.failed_count > 0) {
+      syncSummaryParts.push(`${status.latest_sync.failed_count} failed`);
+    }
+  }
+
+  return (
+    <article
+      className="border-line bg-surface-sunk/60 flex flex-col gap-3 rounded-2xl border p-3.5"
+      aria-label={`ABHA settings for ${profile.display_name}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold">{profile.display_name}</span>
+        {status?.linked ? (
+          <span className="muted text-xs">
+            {status.environment === "sandbox" ? "ABDM Sandbox" : "ABDM"}
+          </span>
+        ) : null}
+      </div>
+
+      <ErrorBanner message={error} />
+      {error && !status ? (
+        <div>
+          <button
+            className="button button--quiet"
+            type="button"
+            onClick={() => {
+              setError(null);
+              setReloadCount((count) => count + 1);
+            }}
+          >
+            Retry ABHA status for {profile.display_name}
+          </button>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <p role="status" className="text-sage text-sm">
+          {notice}
+        </p>
+      ) : null}
+
+      {unavailable ? (
+        <p className="muted text-sm">ABHA sync is not enabled for this deployment.</p>
+      ) : status === null && !error ? (
+        <p role="status" className="muted text-sm">
+          Checking ABHA link status…
+        </p>
+      ) : status?.linked ? (
+        <div className="flex flex-col gap-2.5 text-sm">
+          <p className="font-medium">
+            Linked: <code className="font-mono">{status.abha_address}</code>
+            {status.linked_at ? ` · Connected ${formatReportedDate(status.linked_at)}` : ""}
+          </p>
+          {status.latest_consent ? (
+            <p role="status" className="muted text-xs">
+              Consent: {formatAbhaStatusLabel(status.latest_consent.status)}
+              {status.latest_sync
+                ? ` · Sync: ${formatAbhaStatusLabel(status.latest_sync.status)}`
+                : ""}
+              {syncSummaryParts.length > 0 ? ` (${syncSummaryParts.join(", ")})` : ""}
+              {status.latest_sync &&
+              (status.latest_sync.status === "failed" || status.latest_sync.status === "partial") &&
+              status.latest_sync.failure_code
+                ? ` · Code: ${status.latest_sync.failure_code}`
+                : ""}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="button"
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleSync()}
+            >
+              {pendingAction === "sync"
+                ? "Requesting…"
+                : `Sync ABHA records for ${profile.display_name}`}
+            </button>
+            <button
+              className="button button--quiet"
+              type="button"
+              disabled={isBusy}
+              aria-label={`Refresh ABHA status for ${profile.display_name}`}
+              onClick={() => {
+                setPendingAction("refresh");
+                setReloadCount((count) => count + 1);
+              }}
+            >
+              {pendingAction === "refresh" ? "Refreshing…" : "Refresh ABHA status"}
+            </button>
+            <button
+              className="button button--quiet"
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleUnlink()}
+            >
+              {pendingAction === "unlink"
+                ? "Unlinking…"
+                : `Unlink ABHA for ${profile.display_name}`}
+            </button>
+          </div>
+        </div>
+      ) : status ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void handleLink(event)}>
+          <div className="field min-w-48 flex-1">
+            <label className="field__label" htmlFor={inputId}>
+              ABHA address for {profile.display_name}
+            </label>
+            <input
+              id={inputId}
+              className="input"
+              type="text"
+              placeholder="name@abdm"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={addressDraft}
+              disabled={isBusy}
+              onChange={(event) => setAddressDraft(event.target.value)}
+            />
+          </div>
+          <button className="button" type="submit" disabled={isBusy}>
+            {pendingAction === "link"
+              ? "Verifying…"
+              : `Link ABHA for ${profile.display_name}`}
+          </button>
+        </form>
+      ) : null}
+    </article>
+  );
+}
 
 /**
  * The account's family space. One authenticated person manages every profile in
@@ -201,6 +509,28 @@ export function FamilySpace({ onUnauthenticated }: FamilySpaceProps) {
           </button>
         )}
       </section>
+
+      {profiles && profiles.length > 0 ? (
+        <section className="panel" aria-label="ABHA health records sync">
+          <div>
+            <h2>Sync records via ABHA</h2>
+            <p className="muted mt-1.5">
+              Link a verified ABHA address to each family member to pull lab reports and
+              prescriptions with explicit consent. Pulled records still require your review before
+              updating trusted medical memory.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3">
+            {profiles.map((profile) => (
+              <ProfileAbhaCard
+                key={profile.id}
+                profile={profile}
+                onUnauthenticated={onUnauthenticated}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="panel" aria-label="Telegram forwarding">
         <div>

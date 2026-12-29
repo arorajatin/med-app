@@ -55,7 +55,7 @@ def list_feed(
             ingestion.upload_state == "complete",
             ingestion.completed_at.is_not(None),
             ingestion.tombstoned_at.is_(None),
-            ingestion.source_channel.in_(("direct_file", "camera", "telegram")),
+            ingestion.source_channel.in_(("direct_file", "camera", "telegram", "abha")),
         )
     )
     if profile_id is not None:
@@ -126,6 +126,8 @@ def list_feed(
                         if upload.source_channel == "camera"
                         else "Telegram"
                         if upload.source_channel == "telegram"
+                        else "ABHA"
+                        if upload.source_channel == "abha"
                         else "File upload"
                     ),
                     "completed_at": (
