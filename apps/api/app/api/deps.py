@@ -17,20 +17,33 @@ from app.services.telegram import (
     require_telegram_enabled,
     verify_webhook_secret,
 )
-from app.storage import LocalPrivateStorage
+from app.storage import PrivateStorage, build_storage
 
 
-def get_storage(settings: Settings = Depends(get_settings)) -> LocalPrivateStorage:
-    return LocalPrivateStorage(settings)
+def get_storage(settings: Settings = Depends(get_settings)) -> PrivateStorage:
+    return build_storage(settings)
+
+
+def build_extractor(settings: Settings) -> Extractor:
+    if settings.extraction_provider == "mock":
+        if settings.production_extraction_enabled:
+            raise RuntimeError(
+                "MockExtractor is prohibited when PRODUCTION_EXTRACTION_ENABLED is true."
+            )
+        return MockExtractor()
+    raise NotImplementedError(
+        f"Extraction provider is not implemented: {settings.extraction_provider}"
+    )
 
 
 def get_extractor(settings: Settings = Depends(get_settings)) -> Extractor:
-    if settings.extraction_provider == "mock":
-        return MockExtractor()
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail=f"Extraction provider is not implemented: {settings.extraction_provider}",
-    )
+    try:
+        return build_extractor(settings)
+    except NotImplementedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=str(exc),
+        ) from exc
 
 
 def require_telegram_webhook_secret(

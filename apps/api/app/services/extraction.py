@@ -14,7 +14,9 @@ from app.ai.normalization import validate_extraction
 from app.ai.source_layout import ExtractionValidationError, native_layout
 from app.services.common import recalculate_review_state
 from app.services.ingestions import automatic_assignment, latest_successful_attempt
-from app.storage import LocalPrivateStorage
+from app.services.retention import record_safe_failure_envelope
+from app.services.rls import WORKER_EXTRACTION_ROLE, apply_worker_rls_context
+from app.storage import PrivateStorage
 
 
 def create_extraction_job(
@@ -40,9 +42,12 @@ def run_extraction_job(
     db: Session,
     *,
     job_id: str,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
+    use_worker_rls: bool = False,
 ) -> models.ExtractionJob:
+    if use_worker_rls:
+        apply_worker_rls_context(db, role=WORKER_EXTRACTION_ROLE, work_id=job_id)
     job = db.query(models.ExtractionJob).filter(models.ExtractionJob.id == job_id).one_or_none()
     if job is None:
         raise ValueError(f"Extraction job not found: {job_id}")
@@ -215,6 +220,17 @@ def run_extraction_job(
             db, ingestion_id=ingestion.id
         )
         ingestion.extraction_state = "ready" if superseded else "failed"
+        record_safe_failure_envelope(
+            db,
+            account_id=job.account_id,
+            stage="extraction",
+            failure_code=failure_code,
+            ingestion_id=ingestion.id,
+            job_id=job.id,
+            source_channel=ingestion.source_channel,
+            now=finished_at,
+            commit=False,
+        )
         db.commit()
 
     db.refresh(job)
@@ -225,7 +241,7 @@ def retry_extraction_job(
     db: Session,
     *,
     job: models.ExtractionJob,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
 ) -> models.ExtractionJob:
     job.status = "queued"

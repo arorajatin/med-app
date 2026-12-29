@@ -9,7 +9,8 @@ from app import models
 from app.schemas import DriveGroupRead, DriveItemRead, DriveRead, ProfileRead, ReportDeleteRead
 from app.services.common import require_ingestion, require_profile
 from app.services.memory import filter_permitted_memory_facts
-from app.storage import LocalPrivateStorage
+from app.services.retention import create_deletion_cleanup_job, execute_deletion_cleanup_job
+from app.storage import PrivateStorage, PrivateStorageError
 
 DriveGroupBy = Literal["month", "condition"]
 DriveSourceChannel = Literal["direct_file", "camera", "telegram", "abha"]
@@ -244,7 +245,7 @@ def get_download_part(
     account_id: str,
     ingestion_id: str,
     part_id: str,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
 ) -> tuple[models.IngestionPart, bytes]:
     """Authorize and read private bytes for one source part without exposing storage paths."""
 
@@ -279,7 +280,7 @@ def purge_tombstoned_objects(
     *,
     account_id: str,
     ingestion_id: str,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
 ) -> int:
     """Idempotently purge remaining private storage objects for a tombstoned ingestion."""
 
@@ -329,7 +330,7 @@ def purge_tombstoned_objects(
             continue
         try:
             storage.delete_object(part.object_key)
-        except OSError:
+        except (OSError, PrivateStorageError):
             continue
         part.object_key = ""
         part.storage_bucket = ""
@@ -340,7 +341,7 @@ def purge_tombstoned_objects(
             continue
         try:
             storage.delete_object(attempt.raw_output_object_key)
-        except OSError:
+        except (OSError, PrivateStorageError):
             continue
         attempt.raw_output_object_key = None
         attempt.raw_output_bucket = None
@@ -355,7 +356,7 @@ def delete_ingestion(
     *,
     account_id: str,
     ingestion_id: str,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
 ) -> ReportDeleteRead:
     """Tombstone an owned report immediately, scrub PHI/derived rows, and purge private files."""
 
@@ -569,9 +570,16 @@ def delete_ingestion(
     )
 
     # Scrub sensitive source provenance filenames/hashes while keeping keys until storage purge succeeds.
+    pending_object_keys: list[str] = []
     for part in parts:
         part.original_filename = "deleted"
         part.sha256 = "0" * 64
+        if part.object_key:
+            pending_object_keys.append(part.object_key)
+
+    for attempt in attempts:
+        if attempt.raw_output_object_key:
+            pending_object_keys.append(attempt.raw_output_object_key)
 
     ingestion.tombstoned_at = now
     ingestion.display_filename = "Deleted report"
@@ -579,13 +587,20 @@ def delete_ingestion(
     if ingestion.extraction_state in {"queued", "extracting", "retrying"}:
         ingestion.extraction_state = "cancelled"
 
-    db.commit()
-
-    purged_count = purge_tombstoned_objects(
+    cleanup_job = create_deletion_cleanup_job(
         db,
         account_id=account_id,
         ingestion_id=ingestion.id,
+        pending_object_keys=pending_object_keys,
+    )
+
+    db.commit()
+
+    purged_count = execute_deletion_cleanup_job(
+        db,
+        job=cleanup_job,
         storage=storage,
+        apply_worker_rls=False,
     )
 
     return ReportDeleteRead(

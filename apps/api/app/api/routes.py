@@ -135,6 +135,8 @@ from app.services.onboarding import (
     self_profile,
 )
 from app.services.patient_matching import normalize_patient_name
+from app.services.retention import record_safe_failure_envelope
+from app.services.rls import apply_request_rls_context
 from app.services.telegram import (
     TelegramBotClient,
     create_telegram_link_code,
@@ -142,7 +144,7 @@ from app.services.telegram import (
     handle_telegram_webhook,
     unlink_telegram_account,
 )
-from app.storage import LocalPrivateStorage
+from app.storage import PrivateStorage
 
 router = APIRouter()
 
@@ -415,7 +417,7 @@ async def upload_direct_file(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
 ) -> IngestionUploadResult:
     return await _receive_ingestion(
@@ -447,7 +449,7 @@ async def upload_camera_capture(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
 ) -> IngestionUploadResult:
     return await _receive_ingestion(
@@ -527,7 +529,7 @@ def download_ingestion_part(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
 ) -> Response:
     account_id = _account_context(db, user=user, settings=settings).account.id
     part, content = get_download_part(
@@ -537,10 +539,13 @@ def download_ingestion_part(
         part_id=part_id,
         storage=storage,
     )
-    safe_name = "".join(
-        ch if 32 <= ord(ch) < 127 and ch not in {'"', "\\", ";"} else "_"
-        for ch in part.original_filename
-    ).strip() or "report"
+    safe_name = (
+        "".join(
+            ch if 32 <= ord(ch) < 127 and ch not in {'"', "\\", ";"} else "_"
+            for ch in part.original_filename
+        ).strip()
+        or "report"
+    )
     return Response(
         content=content,
         media_type=part.detected_mime_type,
@@ -558,7 +563,7 @@ def delete_report_ingestion(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
 ) -> ReportDeleteRead:
     account_id = _account_context(db, user=user, settings=settings).account.id
     return delete_ingestion(
@@ -700,7 +705,7 @@ def run_job(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
 ) -> models.ExtractionJob:
     job = get_extraction_job(job_id, db, user, settings)
@@ -718,7 +723,7 @@ def retry_job(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
 ) -> models.ExtractionJob:
     job = get_extraction_job(job_id, db, user, settings)
@@ -972,7 +977,7 @@ async def post_telegram_webhook(
     request: Request,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
     telegram_client: TelegramBotClient = Depends(get_telegram_client),
 ) -> TelegramWebhookAck:
@@ -1160,7 +1165,7 @@ async def post_abdm_data_push(
     request: Request,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: PrivateStorage = Depends(get_storage),
     extractor: Extractor = Depends(get_extractor),
 ) -> AbdmDataPushAck:
     raw_payload = await _parse_abdm_callback_json(request)
@@ -1199,13 +1204,19 @@ async def _parse_abdm_callback_json(request: Request) -> dict:
 
 def _account_context(db: Session, *, user: CurrentUser, settings: Settings) -> AccountContext:
     provider = "development" if settings.dev_auth_enabled else "supabase"
-    return resolve_account_context(
+    context = resolve_account_context(
         db,
         provider=provider,
         provider_subject=user.id,
         upstream_provider=user.upstream_provider,
         email=user.email,
     )
+    apply_request_rls_context(
+        db,
+        account_id=context.account.id,
+        provider_subject=user.id,
+    )
+    return context
 
 
 def _declare_attested_memory(
@@ -1251,7 +1262,7 @@ async def _receive_ingestion(
     db: Session,
     user: CurrentUser,
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
 ) -> IngestionUploadResult:
     context = _account_context(db, user=user, settings=settings)
@@ -1350,6 +1361,14 @@ async def _receive_ingestion(
         db.rollback()
         for object_key in stored_keys:
             storage.delete_object(object_key)
+        failure_code = exc.code if isinstance(exc, UploadValidationError) else "upload_failed"
+        record_safe_failure_envelope(
+            db,
+            account_id=context.account.id,
+            stage="upload",
+            failure_code=failure_code,
+            source_channel=source_channel,
+        )
         if isinstance(exc, UploadValidationError):
             raise HTTPException(
                 status_code=exc.status_code,

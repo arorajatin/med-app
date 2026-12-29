@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +15,18 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_jwt_audience: str = "authenticated"
     supabase_jwks_url: str | None = None
+    supabase_data_boundary_enabled: bool = False
+    supabase_region: str | None = None
+    supabase_project_ref: str | None = None
+    supabase_storage_bucket: str = "private-medical-records"
+    supabase_service_storage_key: str | None = None
+    supabase_signed_url_ttl_seconds: int = 60
+    storage_backend: Literal["local", "supabase"] = "local"
+    aws_region: str | None = None
+    aws_textract_staging_bucket: str | None = None
+    aws_kms_key_arn: str | None = None
+    production_extraction_enabled: bool = False
+    bedrock_zdr_verified: bool = False
     extraction_provider: str = "mock"
     extraction_run_inline: bool = True
     max_upload_bytes: int = 15_000_000
@@ -33,6 +46,14 @@ class Settings(BaseSettings):
     abha_use_fake_adapter: bool = False
 
     @field_validator(
+        "supabase_url",
+        "supabase_region",
+        "supabase_project_ref",
+        "supabase_storage_bucket",
+        "supabase_service_storage_key",
+        "aws_region",
+        "aws_textract_staging_bucket",
+        "aws_kms_key_arn",
         "telegram_bot_token",
         "telegram_webhook_secret",
         "abdm_gateway_base_url",
@@ -67,7 +88,113 @@ class Settings(BaseSettings):
             raise ValueError("ABHA_USE_FAKE_ADAPTER cannot be enabled in production.")
         return self
 
+    @model_validator(mode="after")
+    def _validate_production_data_boundary(self) -> "Settings":
+        validate_production_data_boundary(self)
+        return self
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+REQUIRED_PRODUCTION_REGION = "ap-south-1"
+MAX_SIGNED_URL_TTL_SECONDS = 60
+PROHIBITED_PRODUCTION_DB_USERS = frozenset(
+    {"postgres", "supabase_admin", "service_role", "rdsadmin"}
+)
+
+
+def validate_production_data_boundary(settings: Settings) -> None:
+    """Enforce fail-closed Mumbai Postgres, private Storage, and extraction boundary rules."""
+
+    if not (1 <= settings.supabase_signed_url_ttl_seconds <= MAX_SIGNED_URL_TTL_SECONDS):
+        raise ValueError(
+            f"SUPABASE_SIGNED_URL_TTL_SECONDS must be between 1 and {MAX_SIGNED_URL_TTL_SECONDS}."
+        )
+
+    is_production = settings.environment.strip().lower() == "production"
+    boundary_required = (
+        is_production
+        or settings.supabase_data_boundary_enabled
+        or settings.production_extraction_enabled
+    )
+
+    if is_production and settings.dev_auth_enabled:
+        raise ValueError("DEV_AUTH_ENABLED must be false in production.")
+
+    if boundary_required:
+        if settings.supabase_region != REQUIRED_PRODUCTION_REGION:
+            raise ValueError(
+                f"SUPABASE_REGION must be '{REQUIRED_PRODUCTION_REGION}' when production data "
+                "boundary is active."
+            )
+        normalized_db = settings.database_url.strip().lower()
+        if normalized_db.startswith("sqlite") or not normalized_db.startswith(
+            ("postgresql://", "postgres://", "postgresql+psycopg://")
+        ):
+            raise ValueError(
+                "DATABASE_URL must be a PostgreSQL connection URL in production; "
+                "SQLite fallback is prohibited."
+            )
+        if is_production:
+            parsed_db = urlparse(settings.database_url.strip())
+            db_user = (parsed_db.username or "").strip().lower()
+            if db_user in PROHIBITED_PRODUCTION_DB_USERS:
+                raise ValueError(
+                    f"Privileged database role '{db_user}' is prohibited in production runtime "
+                    "DATABASE_URL."
+                )
+        if settings.storage_backend != "supabase":
+            raise ValueError(
+                "STORAGE_BACKEND must be 'supabase' when production data boundary is active; "
+                "local filesystem fallback is prohibited."
+            )
+        if not settings.supabase_project_ref:
+            raise ValueError(
+                "SUPABASE_PROJECT_REF is required when production data boundary is active."
+            )
+        if not settings.supabase_url:
+            raise ValueError("SUPABASE_URL is required when production data boundary is active.")
+        parsed_supa = urlparse(settings.supabase_url.strip())
+        if parsed_supa.scheme != "https" or not parsed_supa.netloc:
+            raise ValueError("SUPABASE_URL must be a valid https:// URL in production.")
+        if settings.supabase_project_ref not in parsed_supa.netloc:
+            raise ValueError("SUPABASE_URL host must match the configured SUPABASE_PROJECT_REF.")
+        if not settings.supabase_storage_bucket:
+            raise ValueError(
+                "SUPABASE_STORAGE_BUCKET is required when production data boundary is active."
+            )
+        if not settings.supabase_service_storage_key:
+            raise ValueError(
+                "SUPABASE_SERVICE_STORAGE_KEY is required when production data boundary is active."
+            )
+
+    if settings.production_extraction_enabled:
+        if settings.extraction_provider.strip().lower() == "mock":
+            raise ValueError(
+                "EXTRACTION_PROVIDER cannot be 'mock' when PRODUCTION_EXTRACTION_ENABLED is true."
+            )
+        if settings.aws_region != REQUIRED_PRODUCTION_REGION:
+            raise ValueError(
+                f"AWS_REGION must be '{REQUIRED_PRODUCTION_REGION}' when "
+                "PRODUCTION_EXTRACTION_ENABLED is true."
+            )
+        if not settings.aws_kms_key_arn:
+            raise ValueError(
+                "AWS_KMS_KEY_ARN is required when PRODUCTION_EXTRACTION_ENABLED is true."
+            )
+        if f":{REQUIRED_PRODUCTION_REGION}:" not in settings.aws_kms_key_arn:
+            raise ValueError(
+                f"AWS_KMS_KEY_ARN must reference a key in '{REQUIRED_PRODUCTION_REGION}'."
+            )
+        if not settings.aws_textract_staging_bucket:
+            raise ValueError(
+                "AWS_TEXTRACT_STAGING_BUCKET is required when "
+                "PRODUCTION_EXTRACTION_ENABLED is true."
+            )
+        if not settings.bedrock_zdr_verified:
+            raise ValueError(
+                "BEDROCK_ZDR_VERIFIED must be true when PRODUCTION_EXTRACTION_ENABLED is true."
+            )
 
 
 # decorator to indicate a cached function

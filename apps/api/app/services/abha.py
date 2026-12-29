@@ -52,7 +52,7 @@ from app.schemas import (
 )
 from app.services.common import require_profile
 from app.services.extraction import create_extraction_job, run_extraction_job
-from app.storage import LocalPrivateStorage
+from app.storage import PrivateStorage
 
 logger = logging.getLogger(__name__)
 
@@ -1474,7 +1474,7 @@ def handle_abdm_data_push(
     *,
     payload: AbdmDataPushPayload,
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
 ) -> AbdmDataPushAck:
     require_abha_enabled(settings)
@@ -1662,7 +1662,7 @@ def _process_data_push_entry(
     receiver_private_key_pem: str,
     receiver_nonce_b64: str,
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
 ) -> tuple[str, str | None, str | None]:
     existing = (

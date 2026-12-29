@@ -869,3 +869,62 @@ class AbhaExternalDocument(Base):
     ingestion_id: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DeletionCleanupJob(Base):
+    """Durable, retryable outbox job for idempotent deletion of private objects."""
+
+    __tablename__ = "deletion_cleanup_jobs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["ingestion_id", "account_id"],
+            ["ingestions.id", "ingestions.account_id"],
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'in_progress', 'completed', 'failed')",
+            name="ck_deletion_cleanup_jobs_status",
+        ),
+        Index("ix_deletion_cleanup_jobs_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    ingestion_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True, nullable=False)
+    pending_object_keys: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SafeFailureEnvelope(Base):
+    """Bounded, strictly non-PHI terminal failure metadata retained for 30 days."""
+
+    __tablename__ = "safe_failure_envelopes"
+    __table_args__ = (
+        CheckConstraint(
+            "stage IN ('upload', 'extraction', 'storage', 'cleanup')",
+            name="ck_safe_failure_envelopes_stage",
+        ),
+        CheckConstraint(
+            "source_channel IS NULL OR source_channel IN ('direct_file', 'camera', 'telegram', 'abha')",
+            name="ck_safe_failure_envelopes_source_channel",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    ingestion_id: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
+    job_id: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
+    stage: Mapped[str] = mapped_column(String(40), nullable=False)
+    source_channel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    failure_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )

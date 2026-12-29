@@ -37,7 +37,7 @@ from app.schemas import (
     TelegramWebhookAck,
 )
 from app.services.extraction import create_extraction_job, run_extraction_job
-from app.storage import LocalPrivateStorage
+from app.storage import PrivateStorage
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +337,7 @@ def handle_telegram_webhook(
     *,
     payload: dict[str, Any],
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
     client: TelegramBotClient,
 ) -> TelegramWebhookAck:
@@ -653,7 +653,7 @@ def _ingest_telegram_file_refs(
     link: models.TelegramAccountLink,
     file_refs: list[tuple[str, str]],
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
     client: TelegramBotClient,
     media_group_part_ids: list[str] | None = None,
@@ -765,7 +765,7 @@ def finalize_telegram_media_group(
     account_id: str,
     media_group_id: str,
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
     client: TelegramBotClient,
 ) -> models.Ingestion | None:
@@ -873,7 +873,7 @@ def flush_ready_telegram_media_groups(
     db: Session,
     *,
     settings: Settings,
-    storage: LocalPrivateStorage,
+    storage: PrivateStorage,
     extractor: Extractor,
     client: TelegramBotClient,
     min_age_seconds: float = 3.0,

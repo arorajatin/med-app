@@ -1,32 +1,39 @@
 import sys
 
-from app.ai.mock_provider import MockExtractor
-from app.config import get_settings
+from app.api.deps import build_extractor
+from app.config import get_settings, validate_production_data_boundary
 from app.database import configure_database, get_db, require_current_database_schema
 from app.document_inputs import MAX_DOCUMENT_BYTES
-from app.models import ExtractionJob
 from app.services.abha import purge_expired_abha_keys
 from app.services.extraction import run_extraction_job
+from app.services.retention import (
+    process_deletion_cleanup_jobs,
+    purge_expired_failure_envelopes,
+)
+from app.services.rls import claim_next_extraction_job_id
 from app.services.telegram import (
     HttpTelegramBotClient,
     flush_ready_telegram_media_groups,
     is_telegram_configured,
 )
-from app.storage import LocalPrivateStorage
+from app.storage import build_storage
 
 
 def run_once() -> int:
     settings = get_settings()
+    validate_production_data_boundary(settings)
     configure_database(settings.database_url)
     if settings.environment != "test":
         require_current_database_schema()
 
     db = next(get_db())
     try:
-        storage = LocalPrivateStorage(settings)
-        extractor = MockExtractor()
+        storage = build_storage(settings)
+        extractor = build_extractor(settings)
         processed = 0
         purge_expired_abha_keys(db)
+        purge_expired_failure_envelopes(db)
+        processed += process_deletion_cleanup_jobs(db, storage=storage)
         if is_telegram_configured(settings) and settings.telegram_bot_token:
             client = HttpTelegramBotClient(
                 bot_token=settings.telegram_bot_token,
@@ -41,10 +48,16 @@ def run_once() -> int:
                     client=client,
                 )
             )
-        job = db.query(ExtractionJob).filter(ExtractionJob.status == "queued").first()
-        if job is None:
+        job_id = claim_next_extraction_job_id(db)
+        if job_id is None:
             return processed
-        run_extraction_job(db, job_id=job.id, storage=storage, extractor=extractor)
+        run_extraction_job(
+            db,
+            job_id=job_id,
+            storage=storage,
+            extractor=extractor,
+            use_worker_rls=True,
+        )
         return processed + 1
     finally:
         db.close()

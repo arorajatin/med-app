@@ -1369,11 +1369,393 @@ def upgrade() -> None:
         ["ingestion_id"],
         unique=False,
     )
+    op.create_table(
+        "deletion_cleanup_jobs",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("ingestion_id", sa.String(), nullable=False),
+        sa.Column("status", sa.String(length=32), nullable=False),
+        sa.Column("pending_object_keys", sa.JSON(), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("last_error_code", sa.String(length=80), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.CheckConstraint(
+            "status IN ('pending', 'in_progress', 'completed', 'failed')",
+            name="ck_deletion_cleanup_jobs_status",
+        ),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(
+            ["ingestion_id", "account_id"],
+            ["ingestions.id", "ingestions.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_deletion_cleanup_jobs_account_id"),
+        "deletion_cleanup_jobs",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_deletion_cleanup_jobs_ingestion_id"),
+        "deletion_cleanup_jobs",
+        ["ingestion_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_deletion_cleanup_jobs_status"),
+        "deletion_cleanup_jobs",
+        ["status"],
+        unique=False,
+    )
+    op.create_index(
+        "ix_deletion_cleanup_jobs_status_created",
+        "deletion_cleanup_jobs",
+        ["status", "created_at"],
+        unique=False,
+    )
+    op.create_table(
+        "safe_failure_envelopes",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("ingestion_id", sa.String(), nullable=True),
+        sa.Column("job_id", sa.String(), nullable=True),
+        sa.Column("stage", sa.String(length=40), nullable=False),
+        sa.Column("source_channel", sa.String(length=32), nullable=True),
+        sa.Column("failure_code", sa.String(length=80), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "stage IN ('upload', 'extraction', 'storage', 'cleanup')",
+            name="ck_safe_failure_envelopes_stage",
+        ),
+        sa.CheckConstraint(
+            "source_channel IS NULL OR source_channel IN ('direct_file', 'camera', 'telegram', 'abha')",
+            name="ck_safe_failure_envelopes_source_channel",
+        ),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_safe_failure_envelopes_account_id"),
+        "safe_failure_envelopes",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_safe_failure_envelopes_ingestion_id"),
+        "safe_failure_envelopes",
+        ["ingestion_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_safe_failure_envelopes_job_id"),
+        "safe_failure_envelopes",
+        ["job_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_safe_failure_envelopes_expires_at"),
+        "safe_failure_envelopes",
+        ["expires_at"],
+        unique=False,
+    )
+
+    if op.get_context().dialect.name == "postgresql":
+        _apply_postgresql_rls_upgrade()
     # ### end Alembic commands ###
+
+
+_ACCOUNT_SCOPED_PRIVATE_TABLES = (
+    "auth_identities",
+    "profiles",
+    "profile_aliases",
+    "profile_health_context",
+    "ingestions",
+    "ingestion_parts",
+    "medical_records",
+    "extraction_jobs",
+    "extraction_attempts",
+    "ingestion_assignments",
+    "patient_evidence",
+    "document_metadata_candidates",
+    "document_metadata_reviews",
+    "metric_observations",
+    "memory_candidates",
+    "memory_candidate_reviews",
+    "source_references",
+    "memory_facts",
+    "appointments",
+    "appointment_checklist_items",
+    "appointment_reviews",
+    "telegram_account_links",
+    "telegram_link_codes",
+    "telegram_media_group_parts",
+    "profile_abha_links",
+    "abha_consent_requests",
+    "abha_sync_runs",
+    "abha_external_documents",
+    "deletion_cleanup_jobs",
+    "safe_failure_envelopes",
+)
+
+
+def _apply_postgresql_rls_upgrade() -> None:
+    """Enable PostgreSQL RLS, non-BYPASSRLS roles, context helpers, grants, and policies."""
+
+    op.execute("CREATE SCHEMA IF NOT EXISTS app_private")
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_authenticated') THEN
+                CREATE ROLE app_authenticated NOLOGIN NOBYPASSRLS;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_extraction_worker') THEN
+                CREATE ROLE app_extraction_worker NOLOGIN NOBYPASSRLS;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_cleanup_worker') THEN
+                CREATE ROLE app_cleanup_worker NOLOGIN NOBYPASSRLS;
+            END IF;
+        END
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.current_account_id()
+        RETURNS text
+        LANGUAGE plpgsql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+        DECLARE
+            v_account_id text;
+        BEGIN
+            IF current_user IN ('app_extraction_worker', 'app_cleanup_worker') THEN
+                RETURN NULLIF(current_setting('app_private.worker_account_id', true), '');
+            END IF;
+
+            SELECT ai.account_id INTO v_account_id
+            FROM public.auth_identities ai
+            WHERE ai.provider_subject = NULLIF(current_setting('request.jwt.claim.sub', true), '')
+            LIMIT 1;
+
+            RETURN v_account_id;
+        END;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.set_extraction_worker_context(p_job_id text)
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+        DECLARE
+            v_account_id text;
+        BEGIN
+            SELECT account_id INTO v_account_id
+            FROM public.extraction_jobs
+            WHERE id = p_job_id;
+
+            IF v_account_id IS NULL THEN
+                RAISE EXCEPTION 'Unknown extraction job id';
+            END IF;
+
+            PERFORM set_config('app_private.worker_account_id', v_account_id, true);
+        END;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.set_cleanup_worker_context(p_cleanup_job_id text)
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+        DECLARE
+            v_account_id text;
+        BEGIN
+            SELECT account_id INTO v_account_id
+            FROM public.deletion_cleanup_jobs
+            WHERE id = p_cleanup_job_id;
+
+            IF v_account_id IS NULL THEN
+                RAISE EXCEPTION 'Unknown deletion cleanup job id';
+            END IF;
+
+            PERFORM set_config('app_private.worker_account_id', v_account_id, true);
+        END;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.claim_next_extraction_job_id()
+        RETURNS text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+            SELECT id
+            FROM public.extraction_jobs
+            WHERE status = 'queued'
+            ORDER BY created_at ASC
+            LIMIT 1;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.claim_pending_cleanup_job_ids(p_limit integer DEFAULT 50)
+        RETURNS SETOF text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+            SELECT id
+            FROM public.deletion_cleanup_jobs
+            WHERE status IN ('pending', 'failed')
+            ORDER BY created_at ASC
+            LIMIT GREATEST(1, LEAST(p_limit, 500));
+        $$;
+        """
+    )
+
+    op.execute("REVOKE ALL ON SCHEMA app_private FROM PUBLIC")
+    op.execute(
+        "GRANT USAGE ON SCHEMA app_private TO app_authenticated, app_extraction_worker, app_cleanup_worker"
+    )
+    op.execute("REVOKE ALL ON FUNCTION app_private.current_account_id() FROM PUBLIC")
+    op.execute("REVOKE ALL ON FUNCTION app_private.set_extraction_worker_context(text) FROM PUBLIC")
+    op.execute("REVOKE ALL ON FUNCTION app_private.set_cleanup_worker_context(text) FROM PUBLIC")
+    op.execute("REVOKE ALL ON FUNCTION app_private.claim_next_extraction_job_id() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION app_private.claim_pending_cleanup_job_ids(integer) FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.current_account_id() "
+        "TO app_authenticated, app_extraction_worker, app_cleanup_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.set_extraction_worker_context(text) "
+        "TO app_extraction_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.claim_next_extraction_job_id() "
+        "TO app_extraction_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.set_cleanup_worker_context(text) "
+        "TO app_cleanup_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.claim_pending_cleanup_job_ids(integer) "
+        "TO app_cleanup_worker"
+    )
+
+    op.execute(
+        "GRANT USAGE ON SCHEMA public TO app_authenticated, app_extraction_worker, app_cleanup_worker"
+    )
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON public.accounts TO app_authenticated")
+    op.execute("GRANT SELECT ON public.accounts TO app_extraction_worker, app_cleanup_worker")
+    for table_name in _ACCOUNT_SCOPED_PRIVATE_TABLES:
+        op.execute(
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON public.{table_name} "
+            "TO app_authenticated, app_extraction_worker, app_cleanup_worker"
+        )
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON public.telegram_webhook_updates "
+        "TO app_extraction_worker, app_cleanup_worker"
+    )
+
+    op.execute("ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE public.accounts FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY accounts_owner_isolation
+        ON public.accounts
+        FOR ALL
+        TO app_authenticated, app_extraction_worker, app_cleanup_worker
+        USING (id = app_private.current_account_id())
+        WITH CHECK (id = app_private.current_account_id())
+        """
+    )
+
+    for table_name in _ACCOUNT_SCOPED_PRIVATE_TABLES:
+        op.execute(f"ALTER TABLE public.{table_name} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"ALTER TABLE public.{table_name} FORCE ROW LEVEL SECURITY")
+        op.execute(
+            f"""
+            CREATE POLICY {table_name}_account_isolation
+            ON public.{table_name}
+            FOR ALL
+            TO app_authenticated, app_extraction_worker, app_cleanup_worker
+            USING (account_id = app_private.current_account_id())
+            WITH CHECK (account_id = app_private.current_account_id())
+            """
+        )
+
+    # Internal webhook deduplication table has no account_id: enable RLS and deny normal authenticated users.
+    op.execute("ALTER TABLE public.telegram_webhook_updates ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE public.telegram_webhook_updates FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY telegram_webhook_updates_worker_only
+        ON public.telegram_webhook_updates
+        FOR ALL
+        TO app_extraction_worker, app_cleanup_worker
+        USING (true)
+        WITH CHECK (true)
+        """
+    )
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index(
+        op.f("ix_safe_failure_envelopes_expires_at"),
+        table_name="safe_failure_envelopes",
+    )
+    op.drop_index(
+        op.f("ix_safe_failure_envelopes_job_id"),
+        table_name="safe_failure_envelopes",
+    )
+    op.drop_index(
+        op.f("ix_safe_failure_envelopes_ingestion_id"),
+        table_name="safe_failure_envelopes",
+    )
+    op.drop_index(
+        op.f("ix_safe_failure_envelopes_account_id"),
+        table_name="safe_failure_envelopes",
+    )
+    op.drop_table("safe_failure_envelopes")
+    op.drop_index(
+        "ix_deletion_cleanup_jobs_status_created",
+        table_name="deletion_cleanup_jobs",
+    )
+    op.drop_index(
+        op.f("ix_deletion_cleanup_jobs_status"),
+        table_name="deletion_cleanup_jobs",
+    )
+    op.drop_index(
+        op.f("ix_deletion_cleanup_jobs_ingestion_id"),
+        table_name="deletion_cleanup_jobs",
+    )
+    op.drop_index(
+        op.f("ix_deletion_cleanup_jobs_account_id"),
+        table_name="deletion_cleanup_jobs",
+    )
+    op.drop_table("deletion_cleanup_jobs")
     op.drop_index(
         op.f("ix_abha_external_documents_ingestion_id"),
         table_name="abha_external_documents",
@@ -1509,9 +1891,7 @@ def downgrade() -> None:
         op.f("ix_telegram_account_links_telegram_user_id"),
         table_name="telegram_account_links",
     )
-    op.drop_index(
-        op.f("ix_telegram_account_links_account_id"), table_name="telegram_account_links"
-    )
+    op.drop_index(op.f("ix_telegram_account_links_account_id"), table_name="telegram_account_links")
     op.drop_table("telegram_account_links")
     op.drop_table("ingestion_assignments")
     op.drop_table("profile_aliases")
@@ -1631,4 +2011,12 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_auth_identities_account_id"), table_name="auth_identities")
     op.drop_table("auth_identities")
     op.drop_table("accounts")
+
+    if op.get_context().dialect.name == "postgresql":
+        op.execute("DROP FUNCTION IF EXISTS app_private.claim_pending_cleanup_job_ids(integer)")
+        op.execute("DROP FUNCTION IF EXISTS app_private.claim_next_extraction_job_id()")
+        op.execute("DROP FUNCTION IF EXISTS app_private.set_cleanup_worker_context(text)")
+        op.execute("DROP FUNCTION IF EXISTS app_private.set_extraction_worker_context(text)")
+        op.execute("DROP FUNCTION IF EXISTS app_private.current_account_id()")
+        op.execute("DROP SCHEMA IF EXISTS app_private CASCADE")
     # ### end Alembic commands ###

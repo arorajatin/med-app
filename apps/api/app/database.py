@@ -4,11 +4,12 @@ from pathlib import Path
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
+from app.services.rls import RLS_RESET_STATEMENTS
 
 
 class Base(DeclarativeBase):
@@ -36,12 +37,33 @@ def normalize_database_url(url: str) -> str:
     return url
 
 
+def _attach_rls_pool_reset(engine: Engine) -> None:
+    """Clear PostgreSQL role and custom claims whenever a pooled connection resets."""
+
+    if engine.dialect.name != "postgresql":
+        return
+
+    @event.listens_for(engine, "reset")
+    def _on_pool_reset(dbapi_connection, connection_record, reset_state) -> None:
+        if getattr(reset_state, "terminate_only", False):
+            return
+        cursor = dbapi_connection.cursor()
+        try:
+            for statement in RLS_RESET_STATEMENTS:
+                cursor.execute(statement)
+        finally:
+            cursor.close()
+        if not getattr(dbapi_connection, "autocommit", False):
+            dbapi_connection.commit()
+
+
 def configure_database(database_url: str | None = None) -> None:
     global _engine, _SessionLocal
 
     url = normalize_database_url(database_url or get_settings().database_url)
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     _engine = create_engine(url, connect_args=connect_args)
+    _attach_rls_pool_reset(_engine)
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
 
 
@@ -86,5 +108,8 @@ def get_db() -> Generator[Session, None, None]:
     db = _SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
