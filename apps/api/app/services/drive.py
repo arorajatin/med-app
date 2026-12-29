@@ -439,6 +439,40 @@ def delete_ingestion(
                 )
                 .delete(synchronize_session=False)
             )
+        # Tombstone Chat personal citations pointing to this deleted report (non-PHI).
+        (
+            db.query(models.ChatPersonalCitation)
+            .filter(
+                models.ChatPersonalCitation.account_id == account_id,
+                models.ChatPersonalCitation.source_record_id == record.id,
+            )
+            .update(
+                {
+                    models.ChatPersonalCitation.is_tombstoned: True,
+                    models.ChatPersonalCitation.source_reference_id: None,
+                    models.ChatPersonalCitation.label: "Source report is no longer available",
+                    models.ChatPersonalCitation.excerpt: None,
+                },
+                synchronize_session=False,
+            )
+        )
+        if fact_ids:
+            (
+                db.query(models.ChatPersonalCitation)
+                .filter(
+                    models.ChatPersonalCitation.account_id == account_id,
+                    models.ChatPersonalCitation.memory_fact_id.in_(fact_ids),
+                )
+                .update(
+                    {
+                        models.ChatPersonalCitation.is_tombstoned: True,
+                        models.ChatPersonalCitation.source_reference_id: None,
+                        models.ChatPersonalCitation.label: "Source report is no longer available",
+                        models.ChatPersonalCitation.excerpt: None,
+                    },
+                    synchronize_session=False,
+                )
+            )
         for fact in facts:
             fact.is_active = False
             fact.superseded_at = fact.superseded_at or now

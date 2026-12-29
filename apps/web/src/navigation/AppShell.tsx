@@ -7,6 +7,7 @@ import {
 } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { Wordmark } from "../components/BrandMark";
+import { ChatTab } from "../chat/ChatTab";
 import { DriveTab } from "../drive/DriveTab";
 import { FeedTab } from "../feed/FeedTab";
 import { UploadTab } from "../upload/UploadTab";
@@ -35,14 +36,6 @@ const SECTIONS: Record<Tab, { title: string; lead: string }> = {
   Profile: {
     title: "Your household",
     lead: "Your own health summary and the family profiles you manage.",
-  },
-};
-
-/** Areas whose milestones are still ahead of the Drive release. */
-const COMING: Record<"Chat", { headline: string; body: string }> = {
-  Chat: {
-    headline: "Ask about one person’s records",
-    body: "Pick a family member and ask in plain words. Answers will cite the report they came from, and never mix one person’s history into another’s.",
   },
 };
 
@@ -195,43 +188,16 @@ export function AppShell({
                 active === tab ? (
                   profile
                 ) : null
-              ) : (
-                <Placeholder tab={tab} onOpenUpload={openUpload} />
-              )}
+              ) : tab === "Chat" ? (
+                active === tab ? (
+                  <ChatTab onUnauthenticated={onUnauthenticated} />
+                ) : null
+              ) : null}
             </div>
           ))}
         </main>
       </div>
     </div>
-  );
-}
-
-function Placeholder({
-  tab,
-  onOpenUpload,
-}: {
-  tab: "Chat";
-  onOpenUpload: () => void;
-}) {
-  const copy = COMING[tab];
-  return (
-    <section className="panel items-center gap-5 py-12 text-center sm:py-16">
-      <span className="bg-sage-soft text-sage ring-sage/20 flex h-20 w-20 items-center justify-center rounded-full ring-1">
-        <span className="[&>svg]:h-9 [&>svg]:w-9">
-          <TabIcon tab={tab} />
-        </span>
-      </span>
-      <div className="max-w-md">
-        <span className="bg-honey-soft text-ink inline-block rounded-full px-3 py-1 text-xs font-semibold tracking-wide">
-          Coming soon
-        </span>
-        <h2 className="mt-3 text-2xl">{copy.headline}</h2>
-        <p className="muted mt-2.5">{copy.body}</p>
-      </div>
-      <button className="button self-center" type="button" onClick={onOpenUpload}>
-        Add a report now
-      </button>
-    </section>
   );
 }
 

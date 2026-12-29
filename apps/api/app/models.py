@@ -1024,3 +1024,106 @@ class SafeFailureEnvelope(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
+
+
+class ChatConversation(Base):
+    """Retained conversation scoped immutably to one account-owned family profile."""
+
+    __tablename__ = "chat_conversations"
+    __table_args__ = (
+        ForeignKeyConstraint(["profile_id", "account_id"], ["profiles.id", "profiles.account_id"]),
+        Index("uq_chat_conversations_id_account", "id", "account_id", unique=True),
+        CheckConstraint("status IN ('active')", name="ck_chat_conversations_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), default="New conversation", nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="active", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class ChatMessage(Base):
+    """Ordered user or assistant turn within a retained profile-scoped conversation."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["conversation_id", "account_id"],
+            ["chat_conversations.id", "chat_conversations.account_id"],
+        ),
+        Index("uq_chat_messages_id_account", "id", "account_id", unique=True),
+        Index(
+            "uq_chat_messages_conversation_seq",
+            "conversation_id",
+            "sequence_number",
+            unique=True,
+        ),
+        CheckConstraint("role IN ('user', 'assistant')", name="ck_chat_messages_role"),
+        CheckConstraint("status IN ('completed', 'failed')", name="ck_chat_messages_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="completed", nullable=False)
+    provider_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    failure_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChatPersonalCitation(Base):
+    """Verified citation linking an assistant answer to trusted personal memory and source."""
+
+    __tablename__ = "chat_personal_citations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["message_id", "account_id"],
+            ["chat_messages.id", "chat_messages.account_id"],
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    message_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    memory_fact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("memory_facts.id"), index=True, nullable=True
+    )
+    source_record_id: Mapped[str | None] = mapped_column(
+        ForeignKey("medical_records.id"), index=True, nullable=True
+    )
+    source_reference_id: Mapped[str | None] = mapped_column(
+        ForeignKey("source_references.id"), nullable=True
+    )
+    label: Mapped[str] = mapped_column(String(240), nullable=False)
+    excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_tombstoned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class ChatExternalCitation(Base):
+    """Persisted external web reference cited separately from personal medical memory."""
+
+    __tablename__ = "chat_external_citations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["message_id", "account_id"],
+            ["chat_messages.id", "chat_messages.account_id"],
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    message_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    publisher: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

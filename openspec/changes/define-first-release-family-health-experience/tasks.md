@@ -72,12 +72,12 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 
 ## 6. Provider-Neutral Conversational Assistant
 
-- [ ] 6.1 Add migration-backed profile-scoped conversations, ordered messages, lifecycle state, personal citations, fetched-web citations, and provider/model snapshots with RLS.
-- [ ] 6.2 Define independent provider-neutral conversational-model and external-retrieval interfaces with fail-closed configuration.
-- [ ] 6.3 Implement immutable selected-profile scope and the [trusted-memory retrieval boundary](specs/conversational-assistant/spec.md#requirement-ground-personal-answers-only-in-trusted-memory).
-- [ ] 6.4 Implement external retrieval with minimized identifiers, clear personal-versus-external attribution, persisted fetched links, and no fabricated citations.
-- [ ] 6.5 Implement retained history, safe generation failure/retry, and source-unavailable behavior after report deletion.
-- [ ] 6.6 Add selected-profile, cross-profile denial, no-evidence, pending/ignored-evidence, external attribution, de-identification, provider failure, history, deletion-citation, and two-account isolation tests for every conversational-assistant requirement.
+- [x] 6.1 Add migration-backed profile-scoped conversations, ordered messages, lifecycle state, personal citations, fetched-web citations, and provider/model snapshots with RLS.
+- [x] 6.2 Define independent provider-neutral conversational-model and external-retrieval interfaces with fail-closed configuration.
+- [x] 6.3 Implement immutable selected-profile scope and the [trusted-memory retrieval boundary](specs/conversational-assistant/spec.md#requirement-ground-personal-answers-only-in-trusted-memory).
+- [x] 6.4 Implement external retrieval with minimized identifiers, clear personal-versus-external attribution, persisted fetched links, and no fabricated citations.
+- [x] 6.5 Implement retained history, safe generation failure/retry, and source-unavailable behavior after report deletion.
+- [x] 6.6 Add selected-profile, cross-profile denial, no-evidence, pending/ignored-evidence, external attribution, de-identification, provider failure, history, deletion-citation, and two-account isolation tests for every conversational-assistant requirement.
 
 ## 7. Migration and Rollout
 
@@ -117,7 +117,7 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 - [x] 10.10 Implement Feed with All Family and individual member views, pagination reset on view changes, upload handoff to All Family, pending-assignment resolution, and processing state.
 - [x] 10.11 Implement the review screens with exact source display, including document metadata, prescription candidates, and documented-condition `confirm`, `edit`, or `ignore`.
 - [x] 10.12 Implement observation retrieval and correction, Drive projections, and report rename, download, and delete.
-- [ ] 10.13 Implement Chat with retained history, personal and external citation attribution, and profile selection.
+- [x] 10.13 Implement Chat with retained history, personal and external citation attribution, and profile selection.
 - [ ] 10.14 Add web end-to-end tests that run against a live backend, covering the onboarding journey, upload, review, and two-account isolation.
 - [ ] 10.15 Complete an accessibility pass covering keyboard operation, focus management, form labelling, and error announcement across every screen.
 - [x] 10.16 Open the five-tab interface after completed onboarding, start on the central Upload tab for this milestone, retain existing Profile settings, show placeholders for Feed/Chat/Drive, and preserve upload drafts across tab switches while clearing private state on sign-out.

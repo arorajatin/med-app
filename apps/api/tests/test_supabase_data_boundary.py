@@ -382,6 +382,10 @@ def test_postgresql_offline_migration_emits_rls_grants_and_clean_downgrade(capsy
         "deletion_cleanup_jobs",
         "safe_failure_envelopes",
         "telegram_webhook_updates",
+        "chat_conversations",
+        "chat_messages",
+        "chat_personal_citations",
+        "chat_external_citations",
     ):
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in upgrade_ddl
         assert f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY" in upgrade_ddl

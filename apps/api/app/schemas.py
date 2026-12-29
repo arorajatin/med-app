@@ -728,3 +728,81 @@ class AbdmDataPushAck(BaseModel):
     deduplicated_count: int
     failed_count: int
     ingestion_ids: list[str] = Field(default_factory=list)
+
+
+class ChatConversationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, max_length=200)
+
+
+class ChatConversationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    profile_id: str
+    title: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatPersonalCitationRead(BaseModel):
+    id: str
+    memory_fact_id: str | None
+    source_record_id: str | None
+    source_reference_id: str | None
+    label: str
+    excerpt: str | None
+    is_tombstoned: bool
+    source_available: bool
+
+
+class ChatExternalCitationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    url: str
+    publisher: str | None
+    snippet: str | None
+    fetched_at: datetime
+
+
+class ChatMessageRead(BaseModel):
+    id: str
+    conversation_id: str
+    role: Literal["user", "assistant"]
+    content: str
+    status: Literal["completed", "failed"]
+    provider_name: str | None
+    model_id: str | None
+    failure_code: str | None
+    created_at: datetime
+    personal_citations: list[ChatPersonalCitationRead] = Field(default_factory=list)
+    external_citations: list[ChatExternalCitationRead] = Field(default_factory=list)
+
+
+class ChatConversationDetailRead(BaseModel):
+    conversation: ChatConversationRead
+    profile: ProfileRead
+    messages: list[ChatMessageRead]
+
+
+class ChatMessageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=4000)
+    use_external_retrieval: bool = False
+
+
+class ChatRetryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    use_external_retrieval: bool = False
+
+
+class ChatSendMessageResult(BaseModel):
+    conversation: ChatConversationRead
+    user_message: ChatMessageRead
+    assistant_message: ChatMessageRead

@@ -1,6 +1,13 @@
 from fastapi import Depends, HTTPException, Request, status
 
 from app.ai.base import Extractor
+from app.ai.chat_provider import (
+    ChatModelClient,
+    ChatProviderConfigurationError,
+    ExternalRetrievalClient,
+    build_chat_client,
+    build_external_retrieval_client,
+)
 from app.ai.mock_provider import MockExtractor
 from app.ai.production_provider import (
     ProviderConfigurationError,
@@ -59,6 +66,28 @@ def get_extractor(settings: Settings = Depends(get_settings)) -> Extractor:
             detail=str(exc),
         ) from exc
     except (ProviderConfigurationError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+def get_chat_client(settings: Settings = Depends(get_settings)) -> ChatModelClient:
+    try:
+        return build_chat_client(settings)
+    except ChatProviderConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+def get_external_retrieval_client(
+    settings: Settings = Depends(get_settings),
+) -> ExternalRetrievalClient:
+    try:
+        return build_external_retrieval_client(settings)
+    except ChatProviderConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),

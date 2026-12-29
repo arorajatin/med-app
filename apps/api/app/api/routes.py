@@ -20,8 +20,11 @@ from starlette.concurrency import run_in_threadpool
 
 from app import models
 from app.ai.base import Extractor
+from app.ai.chat_provider import ChatModelClient, ExternalRetrievalClient
 from app.api.deps import (
     get_abdm_gateway_client,
+    get_chat_client,
+    get_external_retrieval_client,
     get_extractor,
     get_storage,
     get_telegram_client,
@@ -55,6 +58,13 @@ from app.schemas import (
     AppointmentReviewRead,
     AttestedMemoryRead,
     AttestedMemoryUpdate,
+    ChatConversationCreate,
+    ChatConversationDetailRead,
+    ChatConversationRead,
+    ChatMessageCreate,
+    ChatMessageRead,
+    ChatRetryRequest,
+    ChatSendMessageResult,
     ChecklistItemRead,
     CurrentUser,
     DriveRead,
@@ -99,6 +109,13 @@ from app.services.abha import (
 )
 from app.services.accounts import AccountContext, resolve_account_context
 from app.services.appointments import generate_checklist
+from app.services.chat import (
+    create_conversation,
+    get_conversation_detail,
+    list_conversations,
+    retry_conversation_message,
+    send_conversation_message,
+)
 from app.services.common import (
     require_appointment,
     require_ingestion,
@@ -1189,6 +1206,109 @@ async def post_abdm_data_push(
         settings=settings,
         storage=storage,
         extractor=extractor,
+    )
+
+
+@router.post(
+    "/profiles/{profile_id}/conversations",
+    response_model=ChatConversationRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_profile_conversation(
+    profile_id: str,
+    payload: ChatConversationCreate | None = None,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> models.ChatConversation:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return create_conversation(
+        db,
+        account_id=account_id,
+        profile_id=profile_id,
+        title=payload.title if payload is not None else None,
+    )
+
+
+@router.get(
+    "/profiles/{profile_id}/conversations",
+    response_model=list[ChatConversationRead],
+)
+def get_profile_conversations(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> list[models.ChatConversation]:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return list_conversations(db, account_id=account_id, profile_id=profile_id)
+
+
+@router.get(
+    "/conversations/{conversation_id}",
+    response_model=ChatConversationDetailRead,
+)
+def get_conversation(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> ChatConversationDetailRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return get_conversation_detail(db, account_id=account_id, conversation_id=conversation_id)
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=ChatSendMessageResult,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_conversation_message(
+    conversation_id: str,
+    payload: ChatMessageCreate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    chat_client: ChatModelClient = Depends(get_chat_client),
+    external_client: ExternalRetrievalClient = Depends(get_external_retrieval_client),
+) -> ChatSendMessageResult:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return send_conversation_message(
+        db,
+        account_id=account_id,
+        conversation_id=conversation_id,
+        content=payload.content,
+        use_external_retrieval=payload.use_external_retrieval,
+        settings=settings,
+        chat_client=chat_client,
+        external_client=external_client,
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages/{message_id}/retry",
+    response_model=ChatMessageRead,
+)
+def post_retry_conversation_message(
+    conversation_id: str,
+    message_id: str,
+    payload: ChatRetryRequest | None = None,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    chat_client: ChatModelClient = Depends(get_chat_client),
+    external_client: ExternalRetrievalClient = Depends(get_external_retrieval_client),
+) -> ChatMessageRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return retry_conversation_message(
+        db,
+        account_id=account_id,
+        conversation_id=conversation_id,
+        message_id=message_id,
+        use_external_retrieval=(payload.use_external_retrieval if payload is not None else False),
+        settings=settings,
+        chat_client=chat_client,
+        external_client=external_client,
     )
 
 

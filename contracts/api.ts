@@ -126,6 +126,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["get_conversation_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Conversation Message */
+        post: operations["post_conversation_message_conversations__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages/{message_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Retry Conversation Message */
+        post: operations["post_retry_conversation_message_conversations__conversation_id__messages__message_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/drive": {
         parameters: {
             query?: never;
@@ -533,6 +584,24 @@ export interface paths {
         /** Declare Attested Medications */
         put: operations["declare_attested_medications_profiles__profile_id__attested_medications_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profiles/{profile_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile Conversations */
+        get: operations["get_profile_conversations_profiles__profile_id__conversations_get"];
+        put?: never;
+        /** Post Profile Conversation */
+        post: operations["post_profile_conversation_profiles__profile_id__conversations_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1028,6 +1097,134 @@ export interface components {
             uploads: string[];
             /** User Context */
             user_context?: string | null;
+        };
+        /** ChatConversationCreate */
+        ChatConversationCreate: {
+            /** Title */
+            title?: string | null;
+        };
+        /** ChatConversationDetailRead */
+        ChatConversationDetailRead: {
+            conversation: components["schemas"]["ChatConversationRead"];
+            /** Messages */
+            messages: components["schemas"]["ChatMessageRead"][];
+            profile: components["schemas"]["ProfileRead"];
+        };
+        /** ChatConversationRead */
+        ChatConversationRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Profile Id */
+            profile_id: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ChatExternalCitationRead */
+        ChatExternalCitationRead: {
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Id */
+            id: string;
+            /** Publisher */
+            publisher: string | null;
+            /** Snippet */
+            snippet: string | null;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** ChatMessageCreate */
+        ChatMessageCreate: {
+            /** Content */
+            content: string;
+            /**
+             * Use External Retrieval
+             * @default false
+             */
+            use_external_retrieval: boolean;
+        };
+        /** ChatMessageRead */
+        ChatMessageRead: {
+            /** Content */
+            content: string;
+            /** Conversation Id */
+            conversation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** External Citations */
+            external_citations?: components["schemas"]["ChatExternalCitationRead"][];
+            /** Failure Code */
+            failure_code: string | null;
+            /** Id */
+            id: string;
+            /** Model Id */
+            model_id: string | null;
+            /** Personal Citations */
+            personal_citations?: components["schemas"]["ChatPersonalCitationRead"][];
+            /** Provider Name */
+            provider_name: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "failed";
+        };
+        /** ChatPersonalCitationRead */
+        ChatPersonalCitationRead: {
+            /** Excerpt */
+            excerpt: string | null;
+            /** Id */
+            id: string;
+            /** Is Tombstoned */
+            is_tombstoned: boolean;
+            /** Label */
+            label: string;
+            /** Memory Fact Id */
+            memory_fact_id: string | null;
+            /** Source Available */
+            source_available: boolean;
+            /** Source Record Id */
+            source_record_id: string | null;
+            /** Source Reference Id */
+            source_reference_id: string | null;
+        };
+        /** ChatRetryRequest */
+        ChatRetryRequest: {
+            /**
+             * Use External Retrieval
+             * @default false
+             */
+            use_external_retrieval: boolean;
+        };
+        /** ChatSendMessageResult */
+        ChatSendMessageResult: {
+            assistant_message: components["schemas"]["ChatMessageRead"];
+            conversation: components["schemas"]["ChatConversationRead"];
+            user_message: components["schemas"]["ChatMessageRead"];
         };
         /** ChecklistItemRead */
         ChecklistItemRead: {
@@ -1991,6 +2188,108 @@ export interface operations {
             };
         };
     };
+    get_conversation_conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConversationDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_conversation_message_conversations__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSendMessageResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_retry_conversation_message_conversations__conversation_id__messages__message_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChatRetryRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_drive_drive_get: {
         parameters: {
             query?: {
@@ -2864,6 +3163,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttestedMemoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile_conversations_profiles__profile_id__conversations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConversationRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_profile_conversation_profiles__profile_id__conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChatConversationCreate"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConversationRead"];
                 };
             };
             /** @description Validation Error */

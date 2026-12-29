@@ -199,7 +199,7 @@ def test_manual_resolution_waits_for_success_and_preserves_source_keys(make_clie
         assert ingestion.resolved_by_identity_id == db.query(models.AuthIdentity).one().id
         ingestion.tombstoned_at = datetime.now(UTC)
         db.commit()
-    assert assign(client, result, selected).status_code == 409
+    assert assign(client, result, selected).status_code == 404
 
 
 def test_retry_keeps_assignment_audit_without_duplicate_active_results(client):

@@ -40,3 +40,9 @@
   2. Subscribe the callback SQS queue exclusively to the Mumbai Textract completion SNS topic (`AWS_TEXTRACT_SNS_TOPIC_ARN`) and restrict SNS publish to `AWS_TEXTRACT_ROLE_ARN`.
   3. Create CloudWatch alarms in `ap-south-1` for: oldest pending outbox > 2 minutes, oldest runnable dispatch > 5 minutes, any DLQ message (`>= 1`), Textract wait > 30 minutes, and >= 5% extraction failure rate over 15 minutes with >= 20 attempts.
   4. Deploy the outbox dispatcher, worker replicas, callback consumer, and reconciler inside `ap-south-1` with `EXTRACTION_QUEUE_BACKEND=sqs` and `EXTRACTION_RUN_INLINE=false`.
+
+## Conversational Assistant (`6.1-6.6`, `10.13`)
+
+- **Local deterministic model vs production provider**: `LocalDeterministicChatClient` (`CHAT_PROVIDER=local`) is strictly limited to `ENVIRONMENT in {"local", "test"}` and is grounded only in provided `TrustedMemorySnippet` and `ExternalSnippet` inputs without fabricating citations. `build_chat_client` fails closed (`ChatProviderConfigurationError` / HTTP 503) in production or when an unsupported provider is configured, preventing private context from ever reaching an unintended fallback.
+- **External retrieval default**: `NoopExternalRetrievalClient` is the default local external retrieval client; `minimize_external_query` strips account profile names, aliases, emails, ABHA addresses, dates, and ID/phone numbers before any external search call, and `send_conversation_message` persists only external citations whose URLs were actually returned by the retrieval client.
+- **Deferred live cloud/browser verification**: Live two-account Supabase RLS checks (`7.4`), live production Chat model/retrieval provider integration, live-backend Playwright E2E (`10.14`), full cross-screen accessibility audit (`10.15`), and final release sign-off (`9.4`) remain pending cloud provisioning and review.

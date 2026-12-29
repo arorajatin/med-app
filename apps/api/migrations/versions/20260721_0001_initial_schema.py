@@ -1626,6 +1626,161 @@ def upgrade() -> None:
         ["expires_at"],
         unique=False,
     )
+    op.create_table(
+        "chat_conversations",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("profile_id", sa.String(), nullable=False),
+        sa.Column("title", sa.String(length=200), nullable=False),
+        sa.Column("status", sa.String(length=40), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("status IN ('active')", name="ck_chat_conversations_status"),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "account_id"],
+            ["profiles.id", "profiles.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_chat_conversations_account_id"),
+        "chat_conversations",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_conversations_profile_id"),
+        "chat_conversations",
+        ["profile_id"],
+        unique=False,
+    )
+    op.create_index(
+        "uq_chat_conversations_id_account",
+        "chat_conversations",
+        ["id", "account_id"],
+        unique=True,
+    )
+    op.create_table(
+        "chat_messages",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("conversation_id", sa.String(), nullable=False),
+        sa.Column("sequence_number", sa.Integer(), nullable=False),
+        sa.Column("role", sa.String(length=20), nullable=False),
+        sa.Column("content", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(length=20), nullable=False),
+        sa.Column("provider_name", sa.String(length=80), nullable=True),
+        sa.Column("model_id", sa.String(length=160), nullable=True),
+        sa.Column("failure_code", sa.String(length=80), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("role IN ('user', 'assistant')", name="ck_chat_messages_role"),
+        sa.CheckConstraint("status IN ('completed', 'failed')", name="ck_chat_messages_status"),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(
+            ["conversation_id", "account_id"],
+            ["chat_conversations.id", "chat_conversations.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_chat_messages_account_id"),
+        "chat_messages",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_messages_conversation_id"),
+        "chat_messages",
+        ["conversation_id"],
+        unique=False,
+    )
+    op.create_index(
+        "uq_chat_messages_id_account",
+        "chat_messages",
+        ["id", "account_id"],
+        unique=True,
+    )
+    op.create_index(
+        "uq_chat_messages_conversation_seq",
+        "chat_messages",
+        ["conversation_id", "sequence_number"],
+        unique=True,
+    )
+    op.create_table(
+        "chat_personal_citations",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("message_id", sa.String(), nullable=False),
+        sa.Column("memory_fact_id", sa.String(), nullable=True),
+        sa.Column("source_record_id", sa.String(), nullable=True),
+        sa.Column("source_reference_id", sa.String(), nullable=True),
+        sa.Column("label", sa.String(length=240), nullable=False),
+        sa.Column("excerpt", sa.Text(), nullable=True),
+        sa.Column("is_tombstoned", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(
+            ["message_id", "account_id"],
+            ["chat_messages.id", "chat_messages.account_id"],
+        ),
+        sa.ForeignKeyConstraint(["memory_fact_id"], ["memory_facts.id"]),
+        sa.ForeignKeyConstraint(["source_record_id"], ["medical_records.id"]),
+        sa.ForeignKeyConstraint(["source_reference_id"], ["source_references.id"]),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_chat_personal_citations_account_id"),
+        "chat_personal_citations",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_personal_citations_message_id"),
+        "chat_personal_citations",
+        ["message_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_personal_citations_memory_fact_id"),
+        "chat_personal_citations",
+        ["memory_fact_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_personal_citations_source_record_id"),
+        "chat_personal_citations",
+        ["source_record_id"],
+        unique=False,
+    )
+    op.create_table(
+        "chat_external_citations",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("message_id", sa.String(), nullable=False),
+        sa.Column("title", sa.String(length=300), nullable=False),
+        sa.Column("url", sa.String(length=2000), nullable=False),
+        sa.Column("publisher", sa.String(length=200), nullable=True),
+        sa.Column("snippet", sa.Text(), nullable=True),
+        sa.Column("fetched_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(
+            ["message_id", "account_id"],
+            ["chat_messages.id", "chat_messages.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_chat_external_citations_account_id"),
+        "chat_external_citations",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_chat_external_citations_message_id"),
+        "chat_external_citations",
+        ["message_id"],
+        unique=False,
+    )
 
     if op.get_context().dialect.name == "postgresql":
         _apply_postgresql_rls_upgrade()
@@ -1666,6 +1821,10 @@ _ACCOUNT_SCOPED_PRIVATE_TABLES = (
     "abha_external_documents",
     "deletion_cleanup_jobs",
     "safe_failure_envelopes",
+    "chat_conversations",
+    "chat_messages",
+    "chat_personal_citations",
+    "chat_external_citations",
 )
 
 
@@ -1987,6 +2146,62 @@ def _apply_postgresql_rls_upgrade() -> None:
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index(
+        op.f("ix_chat_external_citations_message_id"),
+        table_name="chat_external_citations",
+    )
+    op.drop_index(
+        op.f("ix_chat_external_citations_account_id"),
+        table_name="chat_external_citations",
+    )
+    op.drop_table("chat_external_citations")
+    op.drop_index(
+        op.f("ix_chat_personal_citations_source_record_id"),
+        table_name="chat_personal_citations",
+    )
+    op.drop_index(
+        op.f("ix_chat_personal_citations_memory_fact_id"),
+        table_name="chat_personal_citations",
+    )
+    op.drop_index(
+        op.f("ix_chat_personal_citations_message_id"),
+        table_name="chat_personal_citations",
+    )
+    op.drop_index(
+        op.f("ix_chat_personal_citations_account_id"),
+        table_name="chat_personal_citations",
+    )
+    op.drop_table("chat_personal_citations")
+    op.drop_index(
+        "uq_chat_messages_conversation_seq",
+        table_name="chat_messages",
+    )
+    op.drop_index(
+        "uq_chat_messages_id_account",
+        table_name="chat_messages",
+    )
+    op.drop_index(
+        op.f("ix_chat_messages_conversation_id"),
+        table_name="chat_messages",
+    )
+    op.drop_index(
+        op.f("ix_chat_messages_account_id"),
+        table_name="chat_messages",
+    )
+    op.drop_table("chat_messages")
+    op.drop_index(
+        "uq_chat_conversations_id_account",
+        table_name="chat_conversations",
+    )
+    op.drop_index(
+        op.f("ix_chat_conversations_profile_id"),
+        table_name="chat_conversations",
+    )
+    op.drop_index(
+        op.f("ix_chat_conversations_account_id"),
+        table_name="chat_conversations",
+    )
+    op.drop_table("chat_conversations")
     op.drop_index(
         op.f("ix_extraction_job_tombstones_expires_at"),
         table_name="extraction_job_tombstones",

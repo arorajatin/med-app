@@ -97,6 +97,16 @@ def owner_world(client: TestClient) -> dict[str, str]:
             "scheduled_for": (datetime.now(UTC) + timedelta(days=3)).isoformat(),
         },
     ).json()
+    conversation = client.post(
+        f"/profiles/{profile['id']}/conversations",
+        headers=auth(OWNER),
+        json={"title": "Asha chat"},
+    ).json()
+    sent = client.post(
+        f"/conversations/{conversation['id']}/messages",
+        headers=auth(OWNER),
+        json={"content": "What is in my records?"},
+    ).json()
     return {
         "profile_id": profile["id"],
         "ingestion_id": ingestion["id"],
@@ -105,6 +115,8 @@ def owner_world(client: TestClient) -> dict[str, str]:
         "record_id": record["id"],
         "observation_id": observation_id,
         "appointment_id": appointment["id"],
+        "conversation_id": conversation["id"],
+        "chat_message_id": sent["assistant_message"]["id"],
     }
 
 
@@ -269,6 +281,36 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             "/appointments/{appointment_id}/review",
             f"/appointments/{world['appointment_id']}/review",
             {"stars": 5},
+        ),
+        (
+            "POST",
+            "/profiles/{profile_id}/conversations",
+            f"/profiles/{profile_id}/conversations",
+            {"title": "Test"},
+        ),
+        (
+            "GET",
+            "/profiles/{profile_id}/conversations",
+            f"/profiles/{profile_id}/conversations",
+            None,
+        ),
+        (
+            "GET",
+            "/conversations/{conversation_id}",
+            f"/conversations/{world['conversation_id']}",
+            None,
+        ),
+        (
+            "POST",
+            "/conversations/{conversation_id}/messages",
+            f"/conversations/{world['conversation_id']}/messages",
+            {"content": "Hello"},
+        ),
+        (
+            "POST",
+            "/conversations/{conversation_id}/messages/{message_id}/retry",
+            f"/conversations/{world['conversation_id']}/messages/{world['chat_message_id']}/retry",
+            {},
         ),
     ]
 

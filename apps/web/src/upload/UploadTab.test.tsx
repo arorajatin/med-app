@@ -170,7 +170,7 @@ describe("UploadTab", () => {
     );
     await userEvent.click(screen.getByRole("tab", { name: "Chat" }));
     expect(
-      within(screen.getByRole("tabpanel")).getByText(/Coming soon/),
+      within(screen.getByRole("tabpanel")).getByText(/Choose a family member first/),
     ).toBeVisible();
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Upload" })).toHaveFocus();

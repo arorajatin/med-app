@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     abdm_data_push_url: str | None = None
     abdm_key_encryption_key: str | None = None
     abha_use_fake_adapter: bool = False
+    chat_provider: str = "local"
+    chat_model_id: str | None = None
+    chat_external_retrieval_enabled: bool = False
+    chat_external_retrieval_provider: str = "noop"
 
     @field_validator(
         "supabase_url",
@@ -79,6 +83,7 @@ class Settings(BaseSettings):
         "abdm_callback_secret",
         "abdm_data_push_url",
         "abdm_key_encryption_key",
+        "chat_model_id",
         mode="before",
     )
     @classmethod
