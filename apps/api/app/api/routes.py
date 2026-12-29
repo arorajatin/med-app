@@ -727,7 +727,13 @@ def retry_job(
     extractor: Extractor = Depends(get_extractor),
 ) -> models.ExtractionJob:
     job = get_extraction_job(job_id, db, user, settings)
-    return retry_extraction_job(db, job=job, storage=storage, extractor=extractor)
+    return retry_extraction_job(
+        db,
+        job=job,
+        storage=storage,
+        extractor=extractor,
+        run_inline=settings.extraction_run_inline,
+    )
 
 
 @router.get("/profiles/{profile_id}/observations", response_model=ProfileObservationsRead)

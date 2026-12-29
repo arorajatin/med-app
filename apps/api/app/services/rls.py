@@ -134,7 +134,7 @@ def apply_worker_rls_context(
 
 
 def claim_next_extraction_job_id(db: Session) -> str | None:
-    """Discover the next queued extraction job ID under PostgreSQL FORCE RLS or SQLite."""
+    """Discover the next queued or due retrying extraction job ID under FORCE RLS or SQLite."""
 
     if _dialect_name(db) == "postgresql":
         db.execute(text(f"SET LOCAL ROLE {WORKER_EXTRACTION_ROLE}"))
@@ -143,15 +143,100 @@ def claim_next_extraction_job_id(db: Session) -> str | None:
         ).scalar_one_or_none()
         return str(row) if row is not None else None
 
+    from datetime import UTC, datetime
+
+    from sqlalchemy import or_
+
     from app import models
 
+    now = datetime.now(UTC)
     job = (
         db.query(models.ExtractionJob.id)
-        .filter(models.ExtractionJob.status == "queued")
+        .filter(
+            models.ExtractionJob.is_active_generation.is_(True),
+            or_(
+                models.ExtractionJob.status == "queued",
+                (
+                    (models.ExtractionJob.status == "retrying")
+                    & or_(
+                        models.ExtractionJob.next_retry_at.is_(None),
+                        models.ExtractionJob.next_retry_at <= now,
+                    )
+                ),
+            ),
+        )
         .order_by(models.ExtractionJob.created_at.asc())
         .first()
     )
     return str(job[0]) if job is not None else None
+
+
+def claim_pending_outbox_event_ids(db: Session, *, limit: int = 50) -> list[str]:
+    """Discover due pending extraction outbox event IDs under PostgreSQL FORCE RLS or SQLite."""
+
+    if _dialect_name(db) == "postgresql":
+        db.execute(text(f"SET LOCAL ROLE {WORKER_EXTRACTION_ROLE}"))
+        rows = (
+            db.execute(
+                text("SELECT app_private.claim_pending_outbox_event_ids(:limit)"),
+                {"limit": limit},
+            )
+            .scalars()
+            .all()
+        )
+        return [str(event_id) for event_id in rows]
+
+    from datetime import UTC, datetime
+
+    from sqlalchemy import or_
+
+    from app import models
+
+    now = datetime.now(UTC)
+    rows = (
+        db.query(models.ExtractionOutboxEvent.id)
+        .filter(
+            models.ExtractionOutboxEvent.status == "pending",
+            or_(
+                models.ExtractionOutboxEvent.available_at.is_(None),
+                models.ExtractionOutboxEvent.available_at <= now,
+            ),
+        )
+        .order_by(models.ExtractionOutboxEvent.created_at.asc())
+        .limit(limit)
+        .all()
+    )
+    return [str(row[0]) for row in rows]
+
+
+def list_reconcilable_extraction_job_ids(db: Session, *, limit: int = 100) -> list[str]:
+    """Discover active non-terminal extraction job IDs for reconciliation under FORCE RLS or SQLite."""
+
+    if _dialect_name(db) == "postgresql":
+        db.execute(text(f"SET LOCAL ROLE {WORKER_EXTRACTION_ROLE}"))
+        rows = (
+            db.execute(
+                text("SELECT app_private.list_reconcilable_extraction_job_ids(:limit)"),
+                {"limit": limit},
+            )
+            .scalars()
+            .all()
+        )
+        return [str(job_id) for job_id in rows]
+
+    from app import models
+
+    rows = (
+        db.query(models.ExtractionJob.id)
+        .filter(
+            models.ExtractionJob.is_active_generation.is_(True),
+            models.ExtractionJob.status.in_(("queued", "retrying", "extracting")),
+        )
+        .order_by(models.ExtractionJob.created_at.asc())
+        .limit(limit)
+        .all()
+    )
+    return [str(row[0]) for row in rows]
 
 
 def claim_pending_cleanup_job_ids(

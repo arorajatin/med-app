@@ -6,6 +6,14 @@ from app.database import configure_database, get_db, require_current_database_sc
 from app.document_inputs import MAX_DOCUMENT_BYTES
 from app.services.abha import purge_expired_abha_keys
 from app.services.extraction import run_extraction_job
+from app.services.queue_worker import (
+    build_queue_dispatcher,
+    dispatch_pending_outbox_events,
+    purge_expired_queue_records,
+    reconcile_lost_dispatches,
+    reconcile_textract_waits,
+    recover_expired_leases,
+)
 from app.services.retention import (
     process_deletion_cleanup_jobs,
     purge_expired_failure_envelopes,
@@ -33,6 +41,11 @@ def run_once() -> int:
         processed = 0
         purge_expired_abha_keys(db)
         purge_expired_failure_envelopes(db)
+        purge_expired_queue_records(db)
+        recover_expired_leases(db)
+        reconcile_lost_dispatches(db)
+        reconcile_textract_waits(db)
+        dispatch_pending_outbox_events(db, dispatcher=build_queue_dispatcher(settings))
         processed += process_deletion_cleanup_jobs(db, storage=storage)
         if is_telegram_configured(settings) and settings.telegram_bot_token:
             client = HttpTelegramBotClient(

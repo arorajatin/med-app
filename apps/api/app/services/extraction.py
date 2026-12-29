@@ -15,6 +15,12 @@ from app.ai.production_provider import ProductionExtractor
 from app.ai.source_layout import ExtractionValidationError, native_layout
 from app.services.common import recalculate_review_state
 from app.services.ingestions import automatic_assignment, latest_successful_attempt
+from app.services.queue_worker import (
+    ALLOWED_WEB_SOURCE_CHANNELS,
+    ManifestValidationError,
+    create_successor_job_generation,
+    enqueue_logical_document_job,
+)
 from app.services.retention import record_safe_failure_envelope
 from app.services.rls import WORKER_EXTRACTION_ROLE, apply_worker_rls_context
 from app.storage import PrivateStorage
@@ -27,6 +33,16 @@ def create_extraction_job(
 ) -> models.ExtractionJob:
     if ingestion.upload_state != "complete":
         raise ValueError("Extraction requires a complete logical document.")
+    if ingestion.source_channel in ALLOWED_WEB_SOURCE_CHANNELS:
+        try:
+            job, _outbox = enqueue_logical_document_job(
+                db,
+                ingestion=ingestion,
+                commit=False,
+            )
+            return job
+        except ManifestValidationError:
+            pass
     job = models.ExtractionJob(
         account_id=ingestion.account_id,
         ingestion_id=ingestion.id,
@@ -230,12 +246,35 @@ def run_extraction_job(
         automatic_assignment(db, ingestion=ingestion, attempt_id=attempt.id)
 
         finished_at = datetime.now(UTC)
+        prior_ready_jobs = (
+            db.query(models.ExtractionJob)
+            .filter(
+                models.ExtractionJob.ingestion_id == ingestion.id,
+                models.ExtractionJob.id != job.id,
+                models.ExtractionJob.status == "ready",
+            )
+            .all()
+        )
+        for prior in prior_ready_jobs:
+            prior.status = "superseded"
         attempt.status = "ready"
+        attempt.internal_phase = "succeeded"
         attempt.finished_at = finished_at
         job.status = "ready"
         job.current_phase = None
+        job.active_attempt_id = None
         job.finished_at = finished_at
         ingestion.extraction_state = "ready"
+        (
+            db.query(models.ExtractionOutboxEvent)
+            .filter(
+                models.ExtractionOutboxEvent.job_id == job.id,
+                models.ExtractionOutboxEvent.status == "dispatched",
+            )
+            .update(
+                {models.ExtractionOutboxEvent.status: "acknowledged"}, synchronize_session=False
+            )
+        )
         recalculate_review_state(db, ingestion=ingestion)
         if ingestion.resolved_profile_id is None:
             ingestion.assignment_state = "needs_assignment"
@@ -319,15 +358,34 @@ def retry_extraction_job(
     job: models.ExtractionJob,
     storage: PrivateStorage,
     extractor: Extractor,
+    run_inline: bool = True,
 ) -> models.ExtractionJob:
+    ingestion = db.query(models.Ingestion).filter(models.Ingestion.id == job.ingestion_id).one()
+    if (
+        job.status in {"failed", "ready"}
+        and job.is_active_generation
+        and job.manifest_sha256 is not None
+        and ingestion.source_channel in ALLOWED_WEB_SOURCE_CHANNELS
+    ):
+        successor, _outbox = create_successor_job_generation(
+            db,
+            parent_job_id=job.id,
+            account_id=job.account_id,
+        )
+        if run_inline:
+            return run_extraction_job(db, job_id=successor.id, storage=storage, extractor=extractor)
+        return successor
+
     job.status = "queued"
     job.current_phase = None
     job.failure_code = None
     job.finished_at = None
-    ingestion = db.query(models.Ingestion).filter(models.Ingestion.id == job.ingestion_id).one()
-    ingestion.extraction_state = "queued"
+    if latest_successful_attempt(db, ingestion_id=ingestion.id) is None:
+        ingestion.extraction_state = "queued"
     db.commit()
-    return run_extraction_job(db, job_id=job.id, storage=storage, extractor=extractor)
+    if run_inline:
+        return run_extraction_job(db, job_id=job.id, storage=storage, extractor=extractor)
+    return job
 
 
 def parse_iso_date(value: dict | None) -> date | None:

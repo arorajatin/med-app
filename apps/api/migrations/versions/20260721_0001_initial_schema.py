@@ -250,6 +250,13 @@ def upgrade() -> None:
         sa.Column("id", sa.String(), nullable=False),
         sa.Column("account_id", sa.String(), nullable=False),
         sa.Column("ingestion_id", sa.String(), nullable=False),
+        sa.Column("generation", sa.Integer(), nullable=False),
+        sa.Column("parent_job_id", sa.String(), nullable=True),
+        sa.Column("manifest_sha256", sa.String(length=64), nullable=True),
+        sa.Column("max_attempts", sa.Integer(), nullable=False),
+        sa.Column("next_retry_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("active_attempt_id", sa.String(), nullable=True),
+        sa.Column("is_active_generation", sa.Boolean(), nullable=False),
         sa.Column("status", sa.String(length=40), nullable=False),
         sa.Column("current_phase", sa.String(length=60), nullable=True),
         sa.Column("failure_code", sa.String(length=80), nullable=True),
@@ -264,6 +271,10 @@ def upgrade() -> None:
             ["ingestion_id"],
             ["ingestions.id"],
         ),
+        sa.ForeignKeyConstraint(
+            ["parent_job_id"],
+            ["extraction_jobs.id"],
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(
@@ -271,6 +282,17 @@ def upgrade() -> None:
     )
     op.create_index(
         op.f("ix_extraction_jobs_ingestion_id"), "extraction_jobs", ["ingestion_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_extraction_jobs_parent_job_id"), "extraction_jobs", ["parent_job_id"], unique=False
+    )
+    op.create_index(
+        "uq_extraction_jobs_active_generation",
+        "extraction_jobs",
+        ["ingestion_id"],
+        unique=True,
+        sqlite_where=sa.text("is_active_generation IS TRUE"),
+        postgresql_where=sa.text("is_active_generation IS TRUE"),
     )
     op.create_table(
         "ingestion_parts",
@@ -357,6 +379,12 @@ def upgrade() -> None:
         sa.Column("attempt_number", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(length=40), nullable=False),
         sa.Column("internal_phase", sa.String(length=60), nullable=True),
+        sa.Column("claim_token", sa.String(length=64), nullable=True),
+        sa.Column("claimed_by", sa.String(length=120), nullable=True),
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("textract_job_id", sa.String(length=128), nullable=True),
+        sa.Column("waiting_since", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("retry_delay_seconds", sa.Integer(), nullable=True),
         sa.Column("provider", sa.String(length=80), nullable=False),
         sa.Column("provider_components", sa.JSON(), nullable=False),
         sa.Column("processing_method", sa.String(length=40), nullable=True),
@@ -385,6 +413,12 @@ def upgrade() -> None:
     )
     op.create_index(
         op.f("ix_extraction_attempts_job_id"), "extraction_attempts", ["job_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_extraction_attempts_textract_job_id"),
+        "extraction_attempts",
+        ["textract_job_id"],
+        unique=False,
     )
     op.create_table(
         "document_metadata_candidates",
@@ -1461,6 +1495,137 @@ def upgrade() -> None:
         ["expires_at"],
         unique=False,
     )
+    op.create_table(
+        "extraction_outbox_events",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("ingestion_id", sa.String(), nullable=False),
+        sa.Column("job_id", sa.String(), nullable=False),
+        sa.Column("event_type", sa.String(length=60), nullable=False),
+        sa.Column("dedupe_key", sa.String(length=180), nullable=False),
+        sa.Column("payload", sa.JSON(), nullable=False),
+        sa.Column("status", sa.String(length=32), nullable=False),
+        sa.Column("available_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("provider_message_id", sa.String(length=128), nullable=True),
+        sa.Column("dispatched_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "status IN ('pending', 'dispatched', 'acknowledged', 'cancelled')",
+            name="ck_extraction_outbox_events_status",
+        ),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(["ingestion_id"], ["ingestions.id"]),
+        sa.ForeignKeyConstraint(["job_id"], ["extraction_jobs.id"]),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_account_id"),
+        "extraction_outbox_events",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_ingestion_id"),
+        "extraction_outbox_events",
+        ["ingestion_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_job_id"),
+        "extraction_outbox_events",
+        ["job_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_dedupe_key"),
+        "extraction_outbox_events",
+        ["dedupe_key"],
+        unique=True,
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_status"),
+        "extraction_outbox_events",
+        ["status"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_outbox_events_available_at"),
+        "extraction_outbox_events",
+        ["available_at"],
+        unique=False,
+    )
+    op.create_table(
+        "extraction_callback_events",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("attempt_id", sa.String(), nullable=False),
+        sa.Column("textract_job_id", sa.String(length=128), nullable=False),
+        sa.Column("callback_dedupe_key", sa.String(length=180), nullable=False),
+        sa.Column("status", sa.String(length=40), nullable=False),
+        sa.Column("received_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.ForeignKeyConstraint(["attempt_id"], ["extraction_attempts.id"]),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_extraction_callback_events_account_id"),
+        "extraction_callback_events",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_callback_events_attempt_id"),
+        "extraction_callback_events",
+        ["attempt_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_callback_events_textract_job_id"),
+        "extraction_callback_events",
+        ["textract_job_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_callback_events_callback_dedupe_key"),
+        "extraction_callback_events",
+        ["callback_dedupe_key"],
+        unique=True,
+    )
+    op.create_table(
+        "extraction_job_tombstones",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("job_id", sa.String(), nullable=False),
+        sa.Column("ingestion_id", sa.String(), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["account_id"], ["accounts.id"]),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_extraction_job_tombstones_account_id"),
+        "extraction_job_tombstones",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_job_tombstones_job_id"),
+        "extraction_job_tombstones",
+        ["job_id"],
+        unique=True,
+    )
+    op.create_index(
+        op.f("ix_extraction_job_tombstones_ingestion_id"),
+        "extraction_job_tombstones",
+        ["ingestion_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_extraction_job_tombstones_expires_at"),
+        "extraction_job_tombstones",
+        ["expires_at"],
+        unique=False,
+    )
 
     if op.get_context().dialect.name == "postgresql":
         _apply_postgresql_rls_upgrade()
@@ -1477,6 +1642,9 @@ _ACCOUNT_SCOPED_PRIVATE_TABLES = (
     "medical_records",
     "extraction_jobs",
     "extraction_attempts",
+    "extraction_outbox_events",
+    "extraction_callback_events",
+    "extraction_job_tombstones",
     "ingestion_assignments",
     "patient_evidence",
     "document_metadata_candidates",
@@ -1607,9 +1775,85 @@ def _apply_postgresql_rls_upgrade() -> None:
         AS $$
             SELECT id
             FROM public.extraction_jobs
-            WHERE status = 'queued'
+            WHERE is_active_generation IS TRUE
+              AND (
+                status = 'queued'
+                OR (status = 'retrying' AND (next_retry_at IS NULL OR next_retry_at <= now()))
+              )
             ORDER BY created_at ASC
             LIMIT 1;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.claim_pending_outbox_event_ids(p_limit integer DEFAULT 50)
+        RETURNS SETOF text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+            SELECT id
+            FROM public.extraction_outbox_events
+            WHERE status = 'pending'
+              AND (available_at IS NULL OR available_at <= now())
+            ORDER BY created_at ASC
+            LIMIT GREATEST(1, LEAST(p_limit, 500));
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.list_reconcilable_extraction_job_ids(p_limit integer DEFAULT 100)
+        RETURNS SETOF text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+            SELECT id
+            FROM public.extraction_jobs
+            WHERE is_active_generation IS TRUE
+              AND status IN ('queued', 'retrying', 'extracting')
+            ORDER BY created_at ASC
+            LIMIT GREATEST(1, LEAST(p_limit, 500));
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION app_private.purge_expired_queue_records(
+            p_outbox_cutoff timestamptz,
+            p_tombstone_cutoff timestamptz
+        )
+        RETURNS integer
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$
+        DECLARE
+            v_deleted integer := 0;
+            v_step integer := 0;
+        BEGIN
+            DELETE FROM public.extraction_outbox_events
+            WHERE status IN ('dispatched', 'acknowledged', 'cancelled')
+              AND created_at <= p_outbox_cutoff;
+            GET DIAGNOSTICS v_step = ROW_COUNT;
+            v_deleted := v_deleted + v_step;
+
+            DELETE FROM public.extraction_callback_events
+            WHERE received_at <= p_outbox_cutoff;
+            GET DIAGNOSTICS v_step = ROW_COUNT;
+            v_deleted := v_deleted + v_step;
+
+            DELETE FROM public.extraction_job_tombstones
+            WHERE expires_at <= p_tombstone_cutoff;
+            GET DIAGNOSTICS v_step = ROW_COUNT;
+            v_deleted := v_deleted + v_step;
+
+            RETURN v_deleted;
+        END;
         $$;
         """
     )
@@ -1640,6 +1884,15 @@ def _apply_postgresql_rls_upgrade() -> None:
     op.execute("REVOKE ALL ON FUNCTION app_private.set_cleanup_worker_context(text) FROM PUBLIC")
     op.execute("REVOKE ALL ON FUNCTION app_private.claim_next_extraction_job_id() FROM PUBLIC")
     op.execute(
+        "REVOKE ALL ON FUNCTION app_private.claim_pending_outbox_event_ids(integer) FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION app_private.list_reconcilable_extraction_job_ids(integer) FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION app_private.purge_expired_queue_records(timestamptz, timestamptz) FROM PUBLIC"
+    )
+    op.execute(
         "REVOKE ALL ON FUNCTION app_private.claim_pending_cleanup_job_ids(integer) FROM PUBLIC"
     )
     op.execute(
@@ -1653,6 +1906,18 @@ def _apply_postgresql_rls_upgrade() -> None:
     op.execute(
         "GRANT EXECUTE ON FUNCTION app_private.claim_next_extraction_job_id() "
         "TO app_extraction_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.claim_pending_outbox_event_ids(integer) "
+        "TO app_extraction_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.list_reconcilable_extraction_job_ids(integer) "
+        "TO app_extraction_worker"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION app_private.purge_expired_queue_records(timestamptz, timestamptz) "
+        "TO app_extraction_worker, app_cleanup_worker"
     )
     op.execute(
         "GRANT EXECUTE ON FUNCTION app_private.set_cleanup_worker_context(text) "
@@ -1722,6 +1987,65 @@ def _apply_postgresql_rls_upgrade() -> None:
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index(
+        op.f("ix_extraction_job_tombstones_expires_at"),
+        table_name="extraction_job_tombstones",
+    )
+    op.drop_index(
+        op.f("ix_extraction_job_tombstones_ingestion_id"),
+        table_name="extraction_job_tombstones",
+    )
+    op.drop_index(
+        op.f("ix_extraction_job_tombstones_job_id"),
+        table_name="extraction_job_tombstones",
+    )
+    op.drop_index(
+        op.f("ix_extraction_job_tombstones_account_id"),
+        table_name="extraction_job_tombstones",
+    )
+    op.drop_table("extraction_job_tombstones")
+    op.drop_index(
+        op.f("ix_extraction_callback_events_callback_dedupe_key"),
+        table_name="extraction_callback_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_callback_events_textract_job_id"),
+        table_name="extraction_callback_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_callback_events_attempt_id"),
+        table_name="extraction_callback_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_callback_events_account_id"),
+        table_name="extraction_callback_events",
+    )
+    op.drop_table("extraction_callback_events")
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_available_at"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_status"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_dedupe_key"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_job_id"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_ingestion_id"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_index(
+        op.f("ix_extraction_outbox_events_account_id"),
+        table_name="extraction_outbox_events",
+    )
+    op.drop_table("extraction_outbox_events")
     op.drop_index(
         op.f("ix_safe_failure_envelopes_expires_at"),
         table_name="safe_failure_envelopes",
@@ -1972,6 +2296,7 @@ def downgrade() -> None:
         table_name="document_metadata_candidates",
     )
     op.drop_table("document_metadata_candidates")
+    op.drop_index(op.f("ix_extraction_attempts_textract_job_id"), table_name="extraction_attempts")
     op.drop_index(op.f("ix_extraction_attempts_job_id"), table_name="extraction_attempts")
     op.drop_index(op.f("ix_extraction_attempts_account_id"), table_name="extraction_attempts")
     op.drop_table("extraction_attempts")
@@ -1983,6 +2308,13 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_ingestion_parts_actor_identity_id"), table_name="ingestion_parts")
     op.drop_index(op.f("ix_ingestion_parts_account_id"), table_name="ingestion_parts")
     op.drop_table("ingestion_parts")
+    op.drop_index(
+        "uq_extraction_jobs_active_generation",
+        table_name="extraction_jobs",
+        sqlite_where=sa.text("is_active_generation IS TRUE"),
+        postgresql_where=sa.text("is_active_generation IS TRUE"),
+    )
+    op.drop_index(op.f("ix_extraction_jobs_parent_job_id"), table_name="extraction_jobs")
     op.drop_index(op.f("ix_extraction_jobs_ingestion_id"), table_name="extraction_jobs")
     op.drop_index(op.f("ix_extraction_jobs_account_id"), table_name="extraction_jobs")
     op.drop_table("extraction_jobs")
@@ -2013,6 +2345,13 @@ def downgrade() -> None:
     op.drop_table("accounts")
 
     if op.get_context().dialect.name == "postgresql":
+        op.execute(
+            "DROP FUNCTION IF EXISTS app_private.purge_expired_queue_records(timestamptz, timestamptz)"
+        )
+        op.execute(
+            "DROP FUNCTION IF EXISTS app_private.list_reconcilable_extraction_job_ids(integer)"
+        )
+        op.execute("DROP FUNCTION IF EXISTS app_private.claim_pending_outbox_event_ids(integer)")
         op.execute("DROP FUNCTION IF EXISTS app_private.claim_pending_cleanup_job_ids(integer)")
         op.execute("DROP FUNCTION IF EXISTS app_private.claim_next_extraction_job_id()")
         op.execute("DROP FUNCTION IF EXISTS app_private.set_cleanup_worker_context(text)")

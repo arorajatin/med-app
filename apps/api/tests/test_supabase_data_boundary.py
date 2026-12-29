@@ -76,6 +76,12 @@ def _valid_production_kwargs(**overrides: object) -> dict[str, object]:
         "supabase_service_storage_key": "storage-workload-secret-key",
         "supabase_signed_url_ttl_seconds": 60,
         "dev_auth_enabled": False,
+        "aws_region": "ap-south-1",
+        "extraction_queue_backend": "sqs",
+        "extraction_run_inline": False,
+        "aws_extraction_sqs_queue_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-extraction-dispatch",
+        "aws_extraction_dlq_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-extraction-dlq",
+        "aws_extraction_callback_sqs_queue_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-textract-callback",
     }
     base.update(overrides)
     return base

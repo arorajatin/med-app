@@ -162,6 +162,11 @@ def _valid_production_settings_kwargs(**overrides: object) -> dict[str, object]:
         "aws_textract_sns_topic_arn": "arn:aws:sns:ap-south-1:123456789012:textract-done",
         "aws_textract_sqs_queue_arn": "arn:aws:sqs:ap-south-1:123456789012:textract-queue",
         "aws_textract_role_arn": "arn:aws:iam::123456789012:role/textract-sns-publish",
+        "extraction_queue_backend": "sqs",
+        "extraction_run_inline": False,
+        "aws_extraction_sqs_queue_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-extraction-dispatch",
+        "aws_extraction_dlq_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-extraction-dlq",
+        "aws_extraction_callback_sqs_queue_url": "https://sqs.ap-south-1.amazonaws.com/123456789012/med-app-textract-callback",
     }
     base.update(overrides)
     return base

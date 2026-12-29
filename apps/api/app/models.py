@@ -255,12 +255,30 @@ class ExtractionJob(Base):
     """Public lifecycle for extracting one immutable logical document."""
 
     __tablename__ = "extraction_jobs"
+    __table_args__ = (
+        Index(
+            "uq_extraction_jobs_active_generation",
+            "ingestion_id",
+            unique=True,
+            sqlite_where=text("is_active_generation IS TRUE"),
+            postgresql_where=text("is_active_generation IS TRUE"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
     ingestion_id: Mapped[str] = mapped_column(
         ForeignKey("ingestions.id"), index=True, nullable=False
     )
+    generation: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    parent_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("extraction_jobs.id"), index=True, nullable=True
+    )
+    manifest_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active_attempt_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    is_active_generation: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="queued", nullable=False)
     current_phase: Mapped[str | None] = mapped_column(String(60), nullable=True)
     failure_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -286,6 +304,14 @@ class ExtractionAttempt(Base):
     attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False)
     internal_phase: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claimed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    textract_job_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    waiting_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retry_delay_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     provider: Mapped[str] = mapped_column(String(80), nullable=False)
     provider_components: Mapped[dict] = mapped_column(JSON, nullable=False)
     processing_method: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -295,6 +321,76 @@ class ExtractionAttempt(Base):
     failure_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ExtractionOutboxEvent(Base):
+    """Transactional non-PHI outbox event for regional extraction dispatch and continuation."""
+
+    __tablename__ = "extraction_outbox_events"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'dispatched', 'acknowledged', 'cancelled')",
+            name="ck_extraction_outbox_events_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    ingestion_id: Mapped[str] = mapped_column(
+        ForeignKey("ingestions.id"), index=True, nullable=False
+    )
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("extraction_jobs.id"), index=True, nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True, nullable=False)
+    available_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=True
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class ExtractionCallbackEvent(Base):
+    """Idempotent ledger for regional Textract completion callbacks."""
+
+    __tablename__ = "extraction_callback_events"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    attempt_id: Mapped[str] = mapped_column(
+        ForeignKey("extraction_attempts.id"), index=True, nullable=False
+    )
+    textract_job_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    callback_dedupe_key: Mapped[str] = mapped_column(
+        String(180), unique=True, index=True, nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class ExtractionJobTombstone(Base):
+    """Non-PHI replay tombstone retained for 90 days after report deletion."""
+
+    __tablename__ = "extraction_job_tombstones"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    job_id: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    ingestion_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
 
 
 class IngestionAssignment(Base):

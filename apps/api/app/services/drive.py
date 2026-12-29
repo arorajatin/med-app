@@ -9,6 +9,7 @@ from app import models
 from app.schemas import DriveGroupRead, DriveItemRead, DriveRead, ProfileRead, ReportDeleteRead
 from app.services.common import require_ingestion, require_profile
 from app.services.memory import filter_permitted_memory_facts
+from app.services.queue_worker import cancel_extraction_work_for_deletion
 from app.services.retention import create_deletion_cleanup_job, execute_deletion_cleanup_job
 from app.storage import PrivateStorage, PrivateStorageError
 
@@ -403,16 +404,12 @@ def delete_ingestion(
         else []
     )
 
-    for attempt in attempts:
-        if attempt.status in {"queued", "extracting", "retrying"}:
-            attempt.status = "cancelled"
-            attempt.finished_at = now
-
-    for job in jobs:
-        if job.status in {"queued", "extracting", "retrying"}:
-            job.status = "cancelled"
-            job.current_phase = None
-            job.finished_at = now
+    cancel_extraction_work_for_deletion(
+        db,
+        account_id=account_id,
+        ingestion_id=ingestion.id,
+        now=now,
+    )
 
     # Scrub and tombstone report-derived memory facts while preserving non-PHI citation IDs.
     record = (

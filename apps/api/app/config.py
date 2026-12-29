@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     bedrock_zdr_verified: bool = False
     extraction_provider: str = "mock"
     extraction_run_inline: bool = True
+    extraction_queue_backend: Literal["in_memory", "sqs"] = "in_memory"
+    aws_extraction_sqs_queue_url: str | None = None
+    aws_extraction_dlq_url: str | None = None
+    aws_extraction_callback_sqs_queue_url: str | None = None
     max_upload_bytes: int = 15_000_000
     telegram_ingestion_enabled: bool = False
     telegram_bot_token: str | None = None
@@ -63,6 +67,9 @@ class Settings(BaseSettings):
         "aws_textract_sqs_queue_arn",
         "aws_textract_role_arn",
         "aws_kms_key_arn",
+        "aws_extraction_sqs_queue_url",
+        "aws_extraction_dlq_url",
+        "aws_extraction_callback_sqs_queue_url",
         "telegram_bot_token",
         "telegram_webhook_secret",
         "abdm_gateway_base_url",
@@ -140,6 +147,30 @@ def is_valid_aws_arn(
     return True
 
 
+def is_valid_mumbai_sqs_queue_url(url: str | None) -> bool:
+    """Validate an HTTPS Amazon SQS queue URL pinned strictly to ap-south-1."""
+
+    if not url:
+        return False
+    parsed = urlparse(url.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != f"sqs.{REQUIRED_PRODUCTION_REGION}.amazonaws.com"
+    ):
+        return False
+    if parsed.query or parsed.fragment or parsed.params:
+        return False
+    segments = [segment for segment in parsed.path.split("/") if segment]
+    if len(segments) != 2:
+        return False
+    account_id, queue_name = segments
+    if not (account_id.isdigit() and len(account_id) == 12):
+        return False
+    if not queue_name or len(queue_name) > 80:
+        return False
+    return True
+
+
 def validate_production_data_boundary(settings: Settings) -> None:
     """Enforce fail-closed Mumbai Postgres, private Storage, and extraction boundary rules."""
 
@@ -157,6 +188,48 @@ def validate_production_data_boundary(settings: Settings) -> None:
 
     if is_production and settings.dev_auth_enabled:
         raise ValueError("DEV_AUTH_ENABLED must be false in production.")
+
+    for env_name, queue_url in (
+        ("AWS_EXTRACTION_SQS_QUEUE_URL", settings.aws_extraction_sqs_queue_url),
+        ("AWS_EXTRACTION_DLQ_URL", settings.aws_extraction_dlq_url),
+        ("AWS_EXTRACTION_CALLBACK_SQS_QUEUE_URL", settings.aws_extraction_callback_sqs_queue_url),
+    ):
+        if queue_url is not None and not is_valid_mumbai_sqs_queue_url(queue_url):
+            raise ValueError(
+                f"{env_name} must be a valid HTTPS SQS queue URL in "
+                f"'{REQUIRED_PRODUCTION_REGION}' "
+                f"(https://sqs.{REQUIRED_PRODUCTION_REGION}.amazonaws.com/<account>/<queue>)."
+            )
+
+    if is_production or settings.production_extraction_enabled:
+        if settings.extraction_queue_backend == "in_memory":
+            raise ValueError(
+                "EXTRACTION_QUEUE_BACKEND cannot be 'in_memory' in production; 'sqs' is required."
+            )
+        if settings.extraction_queue_backend == "sqs" and (
+            settings.aws_region != REQUIRED_PRODUCTION_REGION
+        ):
+            raise ValueError(
+                f"AWS_REGION must be '{REQUIRED_PRODUCTION_REGION}' when "
+                "EXTRACTION_QUEUE_BACKEND is 'sqs' in production."
+            )
+        if settings.extraction_run_inline:
+            raise ValueError("EXTRACTION_RUN_INLINE must be false in production.")
+        if not is_valid_mumbai_sqs_queue_url(settings.aws_extraction_sqs_queue_url):
+            raise ValueError(
+                "AWS_EXTRACTION_SQS_QUEUE_URL is required and must reference "
+                f"'{REQUIRED_PRODUCTION_REGION}' in production."
+            )
+        if not is_valid_mumbai_sqs_queue_url(settings.aws_extraction_dlq_url):
+            raise ValueError(
+                "AWS_EXTRACTION_DLQ_URL is required and must reference "
+                f"'{REQUIRED_PRODUCTION_REGION}' in production."
+            )
+        if not is_valid_mumbai_sqs_queue_url(settings.aws_extraction_callback_sqs_queue_url):
+            raise ValueError(
+                "AWS_EXTRACTION_CALLBACK_SQS_QUEUE_URL is required and must reference "
+                f"'{REQUIRED_PRODUCTION_REGION}' in production."
+            )
 
     if boundary_required:
         if settings.supabase_region != REQUIRED_PRODUCTION_REGION:

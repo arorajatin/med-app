@@ -1,16 +1,16 @@
 # Review Checkpoint
 
-Status: Planning reconciled; implementation not started
-Updated: 2026-08-10
-Reviewer: Unassigned for implementation review
-Baseline commit: `66e8382`
+Status: Application implementation complete (pending code review and live AWS `ap-south-1` provisioning)
+Updated: 2026-12-29
+Reviewer: Pending Gemini Neon High review
+Baseline commit: working tree (uncommitted)
 
 ## Reviewed Scope
 
-- Reconciled the proposal, design, `document-extraction` delta, and task list around one immutable ordered logical document per atomic attempt.
-- Selected encrypted Amazon SQS Standard dispatch plus an SNS-to-SQS Textract callback path, with every production orchestration resource fixed to `ap-south-1`.
-- Fixed authenticated, account-owned `direct_file`/`camera` manifest dispatch, the phase/claim model, canonical three-attempt retry schedule, public `retrying` status with internal scheduling, successor-generation semantics, atomic publication, report-deletion cancellation, cleanup retention, privacy constraints, alerts, and verification matrix.
-- Reviewed planning artifacts only. No migration, application code, infrastructure, or implementation test has been reviewed.
+- Implemented persistence models and single-baseline migration (`apps/api/app/models.py`, `apps/api/migrations/versions/20260721_0001_initial_schema.py`) for `ExtractionJob` generations/manifest/retry fields with partial unique active-generation index, `ExtractionAttempt` lease/Textract wait/retry-delay fields, `ExtractionOutboxEvent`, `ExtractionCallbackEvent`, `ExtractionJobTombstone`, and PostgreSQL RLS policies for all new tables.
+- Implemented fail-closed production configuration validation in `apps/api/app/config.py` and `.env.example` prohibiting `in_memory` queue dispatch, inline extraction, and non-`ap-south-1` SQS queue URLs in production.
+- Implemented `apps/api/app/services/queue_worker.py` covering non-PHI message serialization and telemetry, `InMemoryQueueDispatcher` (blocked in production) + `SqsQueueDispatcher` (lazy `boto3`, `ap-south-1`), immutable manifest validation & transactional outbox, 10-minute lost-dispatch reconciliation, 5-minute renewable phase leases & expired-lease recovery, exact 3-attempt retry policy with persisted jitter (30s/120s bases, `[0.8, 1.2]` factor), async Textract claim-free waiting + validated callbacks + 30-min warning & 60-min timeout reconciliation, explicit linked successor job generation & atomic supersession, and synchronous deletion cancellation + 30d/90d retention purges wired into `drive.py` and `worker.py`.
+- Added automated test suite in `apps/api/tests/test_queue_backed_worker.py` and regional operations runbook in `infra/aws/queue_worker.md`.
 
 ## Dependencies
 
@@ -21,8 +21,8 @@ Baseline commit: `66e8382`
 
 ## Resume From
 
-- Start task 1.1 with the immutable manifest and job-generation/attempt state model, after confirming the three dependent deltas use the same identifiers, status names, result-set boundary, and retention rules.
-- Do not deploy dispatch or consumers until regional infrastructure, provider privacy/ZDR approval, migrations/RLS, payload/log privacy tests, and extraction quality gates pass.
+- Complete code review (task 4.10) on the uncommitted working tree.
+- Provision live AWS `ap-south-1` SQS/SNS/KMS/CloudWatch alarms (tasks 1.3 and 4.7) before enabling `EXTRACTION_QUEUE_BACKEND=sqs` and `PRODUCTION_EXTRACTION_ENABLED=true` in production.
 
 ## Tests Run
 
@@ -33,11 +33,15 @@ Baseline commit: `66e8382`
 | 2026-08-01 | `npx --yes @fission-ai/openspec@latest validate --all --strict` | Pass | All 11 current specs and changes passed; 0 failed. |
 | 2026-08-10 | `npx --yes @fission-ai/openspec@1.6.0 validate add-queue-backed-extraction-worker --strict` | Pass | The final web-only queue-worker change is valid. |
 | 2026-08-10 | `npx --yes @fission-ai/openspec@1.6.0 validate --all --strict` | Pass | All 11 current specs and changes passed; 0 failed. |
+| 2026-12-29 | `.venv/bin/ruff check` + `.venv/bin/mypy` (8 modified modules) | Pass | 0 lint errors, 0 mypy errors across 8 source files. |
+| 2026-12-29 | `.venv/bin/pytest tests/test_queue_backed_worker.py tests/test_database_migrations.py tests/test_drive_and_report_management.py tests/test_production_extraction_provider.py tests/test_supabase_data_boundary.py tests/test_backend_flow.py tests/test_api_contract.py -q` | Pass | 135 passed, 0 failed (includes 24 queue-worker tests covering all review findings). |
+| 2026-12-29 | `npx --yes @fission-ai/openspec@1.6.0 validate --all --strict` | Pass | All 13 specs and changes passed; 0 failed. |
 
 ## Open Findings
 
-- Implementation remains entirely pending; every checkbox in `tasks.md` is intentionally unchecked.
-- No unresolved web-ingress, account-ownership, queue, retry, callback, residency, privacy, deletion, supersession, retention, or alert-policy design question remains in this change.
+- Addressed all Critical, Important, and Minor findings from Gemini Neon High review (live upload/retry/worker wiring, atomic conditional SQL lease/claim guards with `with_for_update()`, due-time `available_at` + `provider_message_id` outbox dispatch, stranded `textract_collecting` continuation reconciliation, PostgreSQL `FORCE RLS` `app_private` worker discovery/purge functions, unique-constraint race handling, `textract_submitting` pre-check & provider-error guard, manifest re-verification on claim, telemetry value validation, and 30-day `ExtractionCallbackEvent` purge).
+- Live AWS `ap-south-1` provisioning (tasks 1.3 and 4.7: real SQS dispatch/DLQ/callback queues, SNS topic, KMS policies, and CloudWatch alarms) is deferred to cloud account setup and recorded in `ASSUMPTIONS.md` and `infra/aws/queue_worker.md`.
+- Task 4.10 awaits final sign-off review.
 
 ## Session History
 
