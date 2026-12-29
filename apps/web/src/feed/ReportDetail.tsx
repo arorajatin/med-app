@@ -4,13 +4,19 @@ import {
   assignReport,
   getReport,
   retryReport,
+  submitRecordReview,
+  updateObservation,
   type FeedItem,
+  type ObservationUpdate,
   type ReportExtraction,
+  type ReviewDecision,
 } from "../api/feed";
 import { listProfiles } from "../api/profiles";
 import type { ProfileRead } from "../api/types";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { formatReportedDate } from "../format";
+import { ExtractionReviewPanel } from "./ExtractionReviewPanel";
+import { ObservationsPanel } from "./ObservationsPanel";
 import { assignedTo, reportDate, ReportState } from "./ReportState";
 
 export function ReportDetail({
@@ -110,8 +116,12 @@ export function ReportDetail({
     );
   }
 
-  async function save(update: () => Promise<unknown>, message: string) {
-    if (mutation.current) return;
+  async function save(
+    update: () => Promise<unknown>,
+    message: string,
+    options?: { focusHeading?: boolean },
+  ): Promise<boolean> {
+    if (mutation.current) return false;
     mutation.current = true;
     version.current += 1;
     setSaving(true);
@@ -119,14 +129,15 @@ export function ReportDetail({
     setNotice(null);
     try {
       await update();
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       const report = await getReport(item.id);
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       setData(report);
       setNotice(message);
-      heading.current?.focus();
+      if (options?.focusHeading !== false) heading.current?.focus();
+      return true;
     } catch (cause) {
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       if (cause instanceof ApiError && cause.status === 401)
         onUnauthenticated();
       else
@@ -135,6 +146,7 @@ export function ReportDetail({
             ? cause.message
             : "Could not update this report. Try again.",
         );
+      return false;
     } finally {
       version.current += 1;
       mutation.current = false;
@@ -346,49 +358,45 @@ export function ReportDetail({
                 </button>
               </form>
             ) : null}
-            {metadataPending || ingestion.review_state === "pending" ? (
+            {ingestion.assignment_state === "resolved" && data.record ? (
+              <ExtractionReviewPanel
+                metadataCandidates={data.metadata_candidates}
+                memoryCandidates={data.memory_candidates}
+                sourceReferences={data.source_references}
+                saving={saving}
+                onSubmitDecisions={(
+                  decisions: ReviewDecision[],
+                  message: string,
+                ) =>
+                  save(
+                    () => submitRecordReview(data.record!.id, decisions),
+                    message,
+                    { focusHeading: false },
+                  )
+                }
+              />
+            ) : metadataPending || ingestion.review_state === "pending" ? (
               <p className="muted text-sm">
-                Extracted information is awaiting review. Review editing will be
-                available in a later update.
+                Assign this report to a family member before reviewing extracted
+                information.
               </p>
             ) : null}
             {ingestion.assignment_state === "resolved" &&
             data.observations.length ? (
-              <section className="border-line border-t pt-5">
-                <h3 className="text-lg">Extracted measurements</h3>
-                <p className="muted mt-1 text-sm">
-                  Unreviewed values from this report. These are not trusted
-                  medical memory.
-                </p>
-                <ul className="mt-3 flex flex-col gap-3">
-                  {data.observations.map((observation) => (
-                    <li key={observation.id}>
-                      <strong>{observation.label}</strong>:{" "}
-                      {Object.values(observation.original_value)
-                        .filter(
-                          (value) =>
-                            typeof value === "string" ||
-                            typeof value === "number",
-                        )
-                        .join(" · ")}{" "}
-                      {observation.original_unit}
-                      {data.source_references
-                        .filter(
-                          (source) =>
-                            source.metric_observation_id === observation.id,
-                        )
-                        .map((source) => (
-                          <blockquote
-                            key={source.id}
-                            className="muted text-sm [overflow-wrap:anywhere]"
-                          >
-                            Page {source.logical_page}: “{source.text_span}”
-                          </blockquote>
-                        ))}
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <ObservationsPanel
+                observations={data.observations}
+                sourceReferences={data.source_references}
+                saving={saving}
+                onUpdateObservation={(
+                  observationId: string,
+                  payload: ObservationUpdate,
+                  message: string,
+                ) =>
+                  save(() => updateObservation(observationId, payload), message, {
+                    focusHeading: false,
+                  })
+                }
+              />
             ) : null}
             {ingestion.user_context ? (
               <div className="border-line border-t pt-4">

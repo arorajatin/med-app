@@ -1248,6 +1248,11 @@
             "title": "Confidence",
             "type": "number"
           },
+          "default_selected": {
+            "default": false,
+            "title": "Default Selected",
+            "type": "boolean"
+          },
           "exact_condition_text": {
             "anyOf": [
               {
@@ -1282,6 +1287,17 @@
               }
             ],
             "title": "Record Id"
+          },
+          "review_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Prompt"
           },
           "review_status": {
             "title": "Review Status",
@@ -1446,6 +1462,64 @@
             "title": "Confidence",
             "type": "number"
           },
+          "corrected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected At"
+          },
+          "corrected_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Unit"
+          },
+          "corrected_value": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Value"
+          },
+          "excluded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded At"
+          },
+          "exclusion_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion Reason"
+          },
           "flag": {
             "anyOf": [
               {
@@ -1583,6 +1657,60 @@
           "is_active"
         ],
         "title": "MetricObservationRead",
+        "type": "object"
+      },
+      "MetricObservationUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "correct",
+              "exclude"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "MetricObservationUpdate",
         "type": "object"
       },
       "OnboardingRead": {
@@ -2040,6 +2168,26 @@
           "weight_refresh_due"
         ],
         "title": "ProfileHealthContextSummary",
+        "type": "object"
+      },
+      "ProfileObservationsRead": {
+        "properties": {
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/MetricObservationRead"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRead"
+          }
+        },
+        "required": [
+          "profile",
+          "observations"
+        ],
+        "title": "ProfileObservationsRead",
         "type": "object"
       },
       "ProfileRead": {
@@ -2974,6 +3122,55 @@
         "summary": "Get Ingestion Extraction"
       }
     },
+    "/observations/{observation_id}": {
+      "patch": {
+        "operationId": "patch_observation_observations__observation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "title": "Observation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricObservationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricObservationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Observation"
+      }
+    },
     "/profiles": {
       "get": {
         "operationId": "list_profiles_profiles_get",
@@ -3432,6 +3629,91 @@
         "summary": "Get Memory"
       }
     },
+    "/profiles/{profile_id}/observations": {
+      "get": {
+        "operationId": "get_profile_observations_profiles__profile_id__observations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric_identity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Identity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "body_system",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Body System"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_excluded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Excluded",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileObservationsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile Observations"
+      }
+    },
     "/profiles/{profile_id}/records": {
       "get": {
         "operationId": "list_records_profiles__profile_id__records_get",
@@ -3551,6 +3833,59 @@
           }
         },
         "summary": "Get Record Extraction"
+      }
+    },
+    "/records/{record_id}/observations": {
+      "get": {
+        "operationId": "get_record_observations_records__record_id__observations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_excluded",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Excluded",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MetricObservationRead"
+                  },
+                  "title": "Response Get Record Observations Records  Record Id  Observations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Record Observations"
       }
     },
     "/records/{record_id}/review": {

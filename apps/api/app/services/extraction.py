@@ -286,16 +286,21 @@ def _persist_result(
             metadata_candidate_id=metadata_item.id,
         )
 
+    seen_identities: set[str] = set()
     for datum in extraction.observations:
+        seen_identities.add(datum.metric_identity)
         prior_active = (
             db.query(models.MetricObservation)
             .filter(
                 models.MetricObservation.ingestion_id == ingestion.id,
+                models.MetricObservation.attempt_id != attempt.id,
                 models.MetricObservation.metric_identity == datum.metric_identity,
                 models.MetricObservation.is_active.is_(True),
             )
             .all()
         )
+        if any(prior.quality_state != "unreviewed_extracted" for prior in prior_active):
+            continue
         observation_item = models.MetricObservation(
             account_id=job.account_id,
             ingestion_id=ingestion.id,
@@ -326,6 +331,20 @@ def _persist_result(
             references=datum.source_references,
             metric_observation_id=observation_item.id,
         )
+
+    stale_observations = (
+        db.query(models.MetricObservation)
+        .filter(
+            models.MetricObservation.ingestion_id == ingestion.id,
+            models.MetricObservation.attempt_id != attempt.id,
+            models.MetricObservation.is_active.is_(True),
+            models.MetricObservation.quality_state == "unreviewed_extracted",
+        )
+        .all()
+    )
+    for stale in stale_observations:
+        if stale.metric_identity not in seen_identities:
+            stale.is_active = False
 
     for datum in extraction.memory_candidates:
         if (datum.subtype, datum.label) in reviewed_memory_keys:

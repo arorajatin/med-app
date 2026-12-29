@@ -425,6 +425,17 @@ class MetricObservation(Base):
     quality_state: Mapped[str] = mapped_column(
         String(40), default="unreviewed_extracted", nullable=False
     )
+    corrected_value: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    corrected_unit: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    corrected_by_identity_id: Mapped[str | None] = mapped_column(
+        ForeignKey("auth_identities.id"), nullable=True
+    )
+    corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    excluded_by_identity_id: Mapped[str | None] = mapped_column(
+        ForeignKey("auth_identities.id"), nullable=True
+    )
+    excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exclusion_reason: Mapped[str | None] = mapped_column(String(240), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     superseded_by_id: Mapped[str | None] = mapped_column(
         ForeignKey("metric_observations.id"), nullable=True

@@ -28,17 +28,25 @@ def is_permitted_memory_category(category: str) -> bool:
     return category.strip().casefold() in BASELINE_MEMORY_CATEGORIES
 
 
-def is_permitted_memory_fact(*, category: str, provenance: str) -> bool:
+def is_permitted_memory_fact(
+    *,
+    category: str,
+    provenance: str,
+    has_verified_condition_source: bool = False,
+) -> bool:
     """Decide whether one stored fact may be read back as trusted memory.
 
     A condition the account manager typed is trusted because a person asserted it.
-    A condition derived from a document stays blocked until literal source
-    validation exists, so provenance, not the category alone, decides.
+    A condition derived from a document is trusted only when it came from an
+    explicitly reviewed literal documented-condition candidate with a valid
+    source reference.
     """
 
     normalized = category.strip().casefold()
     if provenance == USER_ATTESTED_PROVENANCE:
         return normalized in USER_ATTESTED_CATEGORIES
+    if provenance == "reviewed_candidate" and normalized == "condition":
+        return has_verified_condition_source
     return is_permitted_memory_category(normalized)
 
 

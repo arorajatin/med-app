@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.ai.base import Extractor
-from app.ai.condition_safety import is_permitted_memory_fact
 from app.api.deps import get_extractor, get_storage
 from app.auth import get_current_user
 from app.config import Settings, get_settings
@@ -43,7 +42,10 @@ from app.schemas import (
     FeedRead,
     IngestionUploadResult,
     MedicalRecordRead,
+    MemoryCandidateRead,
     MemoryRead,
+    MetricObservationRead,
+    MetricObservationUpdate,
     OnboardingRead,
     ProfileAliasesUpdate,
     ProfileAliasRead,
@@ -51,6 +53,7 @@ from app.schemas import (
     ProfileHealthContextCreate,
     ProfileHealthContextRead,
     ProfileHealthContextSummary,
+    ProfileObservationsRead,
     ProfileRead,
     RecordReviewRequest,
     SelfProfileUpdate,
@@ -67,7 +70,17 @@ from app.services.extraction import create_extraction_job, retry_extraction_job,
 from app.services.feed import FeedOrder, list_feed
 from app.services.health_context import latest_health_context
 from app.services.ingestions import latest_successful_attempt, resolve_ingestion_assignment
-from app.services.memory import apply_record_review
+from app.services.memory import (
+    apply_record_review,
+    default_selected_for_subtype,
+    filter_permitted_memory_facts,
+    review_prompt_for_subtype,
+)
+from app.services.observations import (
+    list_profile_observations,
+    list_record_observations,
+    update_observation,
+)
 from app.services.onboarding import (
     attested_facts,
     declare_attested_memory,
@@ -571,6 +584,65 @@ def retry_job(
     return retry_extraction_job(db, job=job, storage=storage, extractor=extractor)
 
 
+@router.get("/profiles/{profile_id}/observations", response_model=ProfileObservationsRead)
+def get_profile_observations(
+    profile_id: str,
+    metric_identity: Annotated[str | None, Query(min_length=1, max_length=160)] = None,
+    body_system: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    include_excluded: bool = False,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> ProfileObservationsRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    profile, observations = list_profile_observations(
+        db,
+        account_id=account_id,
+        profile_id=profile_id,
+        metric_identity=metric_identity,
+        body_system=body_system,
+        include_excluded=include_excluded,
+    )
+    return ProfileObservationsRead.model_validate(
+        {"profile": profile, "observations": observations}
+    )
+
+
+@router.get("/records/{record_id}/observations", response_model=list[MetricObservationRead])
+def get_record_observations(
+    record_id: str,
+    include_excluded: bool = True,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> list[models.MetricObservation]:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return list_record_observations(
+        db,
+        account_id=account_id,
+        record_id=record_id,
+        include_excluded=include_excluded,
+    )
+
+
+@router.patch("/observations/{observation_id}", response_model=MetricObservationRead)
+def patch_observation(
+    observation_id: str,
+    payload: MetricObservationUpdate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> models.MetricObservation:
+    context = _account_context(db, user=user, settings=settings)
+    return update_observation(
+        db,
+        account_id=context.account.id,
+        actor_identity_id=context.identity.id,
+        observation_id=observation_id,
+        payload=payload,
+    )
+
+
 @router.get("/profiles/{profile_id}/memory", response_model=MemoryRead)
 def get_memory(
     profile_id: str,
@@ -590,11 +662,7 @@ def get_memory(
         .order_by(models.MemoryFact.created_at.desc())
         .all()
     )
-    facts = [
-        fact
-        for fact in stored_facts
-        if is_permitted_memory_fact(category=fact.category, provenance=fact.provenance)
-    ]
+    facts = filter_permitted_memory_facts(db, stored_facts)
     return MemoryRead.model_validate({"profile": profile, "facts": facts})
 
 
@@ -667,15 +735,18 @@ def get_appointment_checklist(
         .all()
     )
     source_fact_ids = {item.source_fact_id for item in items if item.source_fact_id}
-    permitted_source_fact_ids = {
-        fact.id
-        for fact in db.query(models.MemoryFact)
+    stored_source_facts = (
+        db.query(models.MemoryFact)
         .filter(
             models.MemoryFact.id.in_(source_fact_ids),
             models.MemoryFact.is_active.is_(True),
         )
         .all()
-        if is_permitted_memory_fact(category=fact.category, provenance=fact.provenance)
+        if source_fact_ids
+        else []
+    )
+    permitted_source_fact_ids = {
+        fact.id for fact in filter_permitted_memory_facts(db, stored_source_facts)
     }
     return [
         item
@@ -960,6 +1031,15 @@ def _extraction_read(db: Session, *, ingestion: models.Ingestion) -> ExtractionR
         }
         & returned_ids
     ]
+    memory_candidate_reads = [
+        MemoryCandidateRead.model_validate(candidate).model_copy(
+            update={
+                "review_prompt": review_prompt_for_subtype(candidate.subtype),
+                "default_selected": default_selected_for_subtype(candidate.subtype),
+            }
+        )
+        for candidate in memory_candidates
+    ]
     return ExtractionRead.model_validate(
         {
             "ingestion": ingestion,
@@ -969,7 +1049,7 @@ def _extraction_read(db: Session, *, ingestion: models.Ingestion) -> ExtractionR
             "patient_evidence": patient_evidence,
             "metadata_candidates": metadata_candidates,
             "observations": observations,
-            "memory_candidates": memory_candidates,
+            "memory_candidates": memory_candidate_reads,
             "source_references": source_references,
             "assignment_history": db.query(models.IngestionAssignment)
             .filter(

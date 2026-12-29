@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observations/{observation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Observation */
+        patch: operations["patch_observation_observations__observation_id__patch"];
+        trace?: never;
+    };
     "/profiles": {
         parameters: {
             query?: never;
@@ -421,6 +438,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profile_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile Observations */
+        get: operations["get_profile_observations_profiles__profile_id__observations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles/{profile_id}/records": {
         parameters: {
             query?: never;
@@ -464,6 +498,23 @@ export interface paths {
         };
         /** Get Record Extraction */
         get: operations["get_record_extraction_records__record_id__extraction_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/records/{record_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Record Observations */
+        get: operations["get_record_observations_records__record_id__observations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -906,6 +957,11 @@ export interface components {
             attempt_id: string;
             /** Confidence */
             confidence: number;
+            /**
+             * Default Selected
+             * @default false
+             */
+            default_selected: boolean;
             /** Exact Condition Text */
             exact_condition_text: string | null;
             /** Id */
@@ -918,6 +974,8 @@ export interface components {
             };
             /** Record Id */
             record_id: string | null;
+            /** Review Prompt */
+            review_prompt?: string | null;
             /** Review Status */
             review_status: string;
             /** Submitted Value */
@@ -971,6 +1029,18 @@ export interface components {
             body_system: string | null;
             /** Confidence */
             confidence: number;
+            /** Corrected At */
+            corrected_at?: string | null;
+            /** Corrected Unit */
+            corrected_unit?: string | null;
+            /** Corrected Value */
+            corrected_value?: {
+                [key: string]: unknown;
+            } | null;
+            /** Excluded At */
+            excluded_at?: string | null;
+            /** Exclusion Reason */
+            exclusion_reason?: string | null;
             /** Flag */
             flag: string | null;
             /** Id */
@@ -1003,6 +1073,22 @@ export interface components {
             record_id: string | null;
             /** Reference Range */
             reference_range: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** MetricObservationUpdate */
+        MetricObservationUpdate: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "correct" | "exclude";
+            /** Reason */
+            reason?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value?: {
                 [key: string]: unknown;
             } | null;
         };
@@ -1124,6 +1210,12 @@ export interface components {
             weight_reported_at: string | null;
             /** Weight Unit */
             weight_unit: string | null;
+        };
+        /** ProfileObservationsRead */
+        ProfileObservationsRead: {
+            /** Observations */
+            observations: components["schemas"]["MetricObservationRead"][];
+            profile: components["schemas"]["ProfileRead"];
         };
         /** ProfileRead */
         ProfileRead: {
@@ -1705,6 +1797,41 @@ export interface operations {
             };
         };
     };
+    patch_observation_observations__observation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                observation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricObservationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricObservationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_profiles_profiles_get: {
         parameters: {
             query?: never;
@@ -2053,6 +2180,41 @@ export interface operations {
             };
         };
     };
+    get_profile_observations_profiles__profile_id__observations_get: {
+        parameters: {
+            query?: {
+                metric_identity?: string | null;
+                body_system?: string | null;
+                include_excluded?: boolean;
+            };
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileObservationsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_records_profiles__profile_id__records_get: {
         parameters: {
             query?: never;
@@ -2133,6 +2295,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_record_observations_records__record_id__observations_get: {
+        parameters: {
+            query?: {
+                include_excluded?: boolean;
+            };
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricObservationRead"][];
                 };
             };
             /** @description Validation Error */

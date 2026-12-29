@@ -49,14 +49,14 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 
 - [x] 4.1 Extend the normalized extractor contract with `native_text`/`textract_ocr`, routing reason, patient evidence, document-metadata candidates, metric observations, prescription-memory candidates, literal `documented_condition_candidate` items, affirmative patient-subject assertion validation, and required `SourceReference` values.
 - [ ] 4.2 Implement the all-pages native PDF gate with pdfplumber, whole-document Textract fallback, Textract-only image processing, and schema-constrained Bedrock Mistral Large 3 normalization in Mumbai.
-- [ ] 4.3 Implement [document-metadata review](specs/document-extraction/spec.md#requirement-review-document-metadata-before-trusted-use), including audit provenance and explicit-rename precedence.
-- [ ] 4.4 Add migration-backed observations with every field in the [observation contract](specs/metric-observations/spec.md#requirement-store-deterministic-measurements-automatically) and the design's quality state.
-- [ ] 4.5 Implement automatic observation publication only after successful extraction and resolved assignment, with retry supersession that prevents duplicate active values.
-- [ ] 4.6 Implement observation correction, exclusion, source-report reads, and longitudinal profile/metric queries.
-- [ ] 4.7 Replace field-wide review with the [prescription-candidate submission rules](specs/reviewed-medical-memory/spec.md#requirement-review-every-candidate-memory-item-explicitly).
-- [ ] 4.8 Implement the same contract's documented-condition label, source text/page display, explicit decisions, and audit provenance; never preselect a condition candidate.
-- [ ] 4.9 Generate memory under the [trusted-field and supersession rules](specs/reviewed-medical-memory/spec.md#requirement-build-memory-only-from-trusted-fields), preserving Chat, Drive, and appointment citations.
-- [ ] 4.10 Apply the [memory-review completion rule](specs/reviewed-medical-memory/spec.md#requirement-complete-record-review).
+- [x] 4.3 Implement [document-metadata review](specs/document-extraction/spec.md#requirement-review-document-metadata-before-trusted-use), including audit provenance and explicit-rename precedence.
+- [x] 4.4 Add migration-backed observations with every field in the [observation contract](specs/metric-observations/spec.md#requirement-store-deterministic-measurements-automatically) and the design's quality state.
+- [x] 4.5 Implement automatic observation publication only after successful extraction and resolved assignment, with retry supersession that prevents duplicate active values.
+- [x] 4.6 Implement observation correction, exclusion, source-report reads, and longitudinal profile/metric queries.
+- [x] 4.7 Replace field-wide review with the [prescription-candidate submission rules](specs/reviewed-medical-memory/spec.md#requirement-review-every-candidate-memory-item-explicitly).
+- [x] 4.8 Implement the same contract's documented-condition label, source text/page display, explicit decisions, and audit provenance; never preselect a condition candidate.
+- [x] 4.9 Generate memory under the [trusted-field and supersession rules](specs/reviewed-medical-memory/spec.md#requirement-build-memory-only-from-trusted-fields), preserving Chat, Drive, and appointment citations.
+- [x] 4.10 Apply the [memory-review completion rule](specs/reviewed-medical-memory/spec.md#requirement-complete-record-review).
 - [ ] 4.11 Test every [extraction](specs/document-extraction/spec.md), [observation](specs/metric-observations/spec.md), and [memory-review](specs/reviewed-medical-memory/spec.md) requirement, including all no-inference and patient-subject negatives, optional upload-context misuse, atomic failure, transient/terminal retry, retention/deletion, citations, provider-region/ZDR, and cross-account isolation.
 - [ ] 4.12 Build the approved de-identified English fixtures and verify every [production precision and provenance gate](../add-production-extraction-provider/design.md#gate-rollout-on-precision-and-provenance).
 
@@ -82,7 +82,7 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 ## 7. Migration and Rollout
 
 - [x] 7.1 Create application accounts and profiles only through the registration and onboarding flows defined in section 2; do not add historical-data import paths.
-- [ ] 7.2 Verify a fresh database begins without extracted fields or memory facts and that all new derived data enters through the V1 observation and reviewed-memory contracts.
+- [x] 7.2 Verify a fresh database begins without extracted fields or memory facts and that all new derived data enters through the V1 observation and reviewed-memory contracts.
 - [ ] 7.4 Verify all new ownership constraints and RLS policies against local and disposable Supabase environments with two-account direct-data tests.
 - [ ] 7.5 Exercise fresh database bootstrap, current-head startup, deployment rollback, and tombstone cleanup without losing private data or audit provenance.
 
@@ -115,7 +115,7 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 - [x] 10.8 Implement family-profile creation and browsing screens.
 - [x] 10.9 Implement every upload mode and its error states, including direct file, camera capture, ordered multi-image documents, and size and type rejections.
 - [x] 10.10 Implement Feed with All Family and individual member views, pagination reset on view changes, upload handoff to All Family, pending-assignment resolution, and processing state.
-- [ ] 10.11 Implement the review screens with exact source display, including document metadata, prescription candidates, and documented-condition `confirm`, `edit`, or `ignore`.
+- [x] 10.11 Implement the review screens with exact source display, including document metadata, prescription candidates, and documented-condition `confirm`, `edit`, or `ignore`.
 - [ ] 10.12 Implement observation retrieval and correction, Drive projections, and report rename, download, and delete.
 - [ ] 10.13 Implement Chat with retained history, personal and external citation attribution, and profile selection.
 - [ ] 10.14 Add web end-to-end tests that run against a live backend, covering the onboarding journey, upload, review, and two-account isolation.

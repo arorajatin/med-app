@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app import models
-from app.ai.condition_safety import is_permitted_memory_fact
+from app.services.memory import filter_permitted_memory_facts
 
 
 def generate_checklist(
@@ -23,11 +23,7 @@ def generate_checklist(
         .order_by(models.MemoryFact.created_at.desc())
         .all()
     )
-    facts = [
-        fact
-        for fact in candidate_facts
-        if is_permitted_memory_fact(category=fact.category, provenance=fact.provenance)
-    ][:8]
+    facts = filter_permitted_memory_facts(db, candidate_facts)[:8]
 
     items: list[models.AppointmentChecklistItem] = []
     for fact in facts:

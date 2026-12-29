@@ -72,6 +72,11 @@ def owner_world(client: TestClient) -> dict[str, str]:
         f"/ingestions/{ingestion['id']}/assignment/{profile['id']}",
         headers=auth(OWNER),
     ).json()
+    extraction = client.get(
+        f"/records/{record['id']}/extraction",
+        headers=auth(OWNER),
+    ).json()
+    observation_id = extraction["observations"][0]["id"]
     appointment = client.post(
         "/appointments",
         headers=auth(OWNER),
@@ -85,6 +90,7 @@ def owner_world(client: TestClient) -> dict[str, str]:
         "ingestion_id": ingestion["id"],
         "job_id": job["id"],
         "record_id": record["id"],
+        "observation_id": observation_id,
         "appointment_id": appointment["id"],
     }
 
@@ -128,6 +134,12 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             {"entries": []},
         ),
         ("GET", "/profiles/{profile_id}/memory", f"/profiles/{profile_id}/memory", None),
+        (
+            "GET",
+            "/profiles/{profile_id}/observations",
+            f"/profiles/{profile_id}/observations",
+            None,
+        ),
         ("GET", "/profiles/{profile_id}/records", f"/profiles/{profile_id}/records", None),
         (
             "GET",
@@ -136,6 +148,18 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             None,
         ),
         ("GET", "/records/{record_id}", f"/records/{world['record_id']}", None),
+        (
+            "GET",
+            "/records/{record_id}/observations",
+            f"/records/{world['record_id']}/observations",
+            None,
+        ),
+        (
+            "PATCH",
+            "/observations/{observation_id}",
+            f"/observations/{world['observation_id']}",
+            {"action": "exclude", "reason": "duplicate"},
+        ),
         (
             "GET",
             "/records/{record_id}/extraction",

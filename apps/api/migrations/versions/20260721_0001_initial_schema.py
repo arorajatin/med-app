@@ -521,6 +521,13 @@ def upgrade() -> None:
         sa.Column("body_system", sa.String(length=120), nullable=True),
         sa.Column("confidence", sa.Float(), nullable=False),
         sa.Column("quality_state", sa.String(length=40), nullable=False),
+        sa.Column("corrected_value", sa.JSON(), nullable=True),
+        sa.Column("corrected_unit", sa.String(length=80), nullable=True),
+        sa.Column("corrected_by_identity_id", sa.String(), nullable=True),
+        sa.Column("corrected_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("excluded_by_identity_id", sa.String(), nullable=True),
+        sa.Column("excluded_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("exclusion_reason", sa.String(length=240), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False),
         sa.Column("superseded_by_id", sa.String(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -531,6 +538,14 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["attempt_id"],
             ["extraction_attempts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["corrected_by_identity_id"],
+            ["auth_identities.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["excluded_by_identity_id"],
+            ["auth_identities.id"],
         ),
         sa.ForeignKeyConstraint(
             ["ingestion_id"],

@@ -1,3 +1,4 @@
+import math
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
@@ -283,7 +284,67 @@ class MetricObservationRead(BaseModel):
     body_system: str | None
     confidence: float
     quality_state: str
+    corrected_value: dict | None = None
+    corrected_unit: str | None = None
+    corrected_at: datetime | None = None
+    excluded_at: datetime | None = None
+    exclusion_reason: str | None = None
     is_active: bool
+
+
+class MetricObservationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["correct", "exclude"]
+    value: dict | None = None
+    unit: str | None = Field(default=None, max_length=80)
+    reason: str | None = Field(default=None, max_length=240)
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if self.action == "correct":
+            if not self.value or set(self.value) != {"value"}:
+                raise ValueError("A correction requires a single 'value' field.")
+            raw = self.value.get("value")
+            if isinstance(raw, bool):
+                raise ValueError("Correction value cannot be boolean.")
+            if isinstance(raw, (int, float)):
+                if not math.isfinite(raw):
+                    raise ValueError("Correction value must be a finite number.")
+            elif isinstance(raw, str):
+                cleaned_val = raw.strip()
+                if (
+                    not cleaned_val
+                    or len(cleaned_val) > 240
+                    or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned_val)
+                ):
+                    raise ValueError(
+                        "Correction text must be 1 to 240 characters without control characters."
+                    )
+                self.value = {"value": cleaned_val}
+            else:
+                raise ValueError("Correction value must be a number or non-empty text.")
+            if self.reason is not None:
+                raise ValueError("A correction cannot include an exclusion reason.")
+            if self.unit is not None:
+                cleaned = self.unit.strip()
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+                    raise ValueError("Unit cannot contain control characters.")
+                self.unit = cleaned or None
+        else:
+            if self.value is not None or self.unit is not None:
+                raise ValueError("Excluding an observation cannot include a replacement value.")
+            if self.reason is not None:
+                cleaned = self.reason.strip()
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+                    raise ValueError("Exclusion reason cannot contain control characters.")
+                self.reason = cleaned or None
+        return self
+
+
+class ProfileObservationsRead(BaseModel):
+    profile: ProfileRead
+    observations: list[MetricObservationRead]
 
 
 class MemoryCandidateRead(BaseModel):
@@ -299,6 +360,8 @@ class MemoryCandidateRead(BaseModel):
     exact_condition_text: str | None
     confidence: float
     review_status: str
+    review_prompt: str | None = None
+    default_selected: bool = False
 
 
 class SourceReferenceRead(BaseModel):
