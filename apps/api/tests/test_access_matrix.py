@@ -38,6 +38,13 @@ ACCOUNT_SCOPED_ROUTES = {
     ("PUT", "/account/onboarding/self-profile"),
     ("GET", "/profiles"),
     ("POST", "/profiles"),
+    ("GET", "/integrations/telegram"),
+    ("POST", "/integrations/telegram/link-code"),
+    ("DELETE", "/integrations/telegram"),
+}
+
+WEBHOOK_ROUTES = {
+    ("POST", "/webhooks/telegram"),
 }
 
 
@@ -275,6 +282,7 @@ def test_every_protected_route_has_an_isolation_case(client, owner_world):
         {(method, template) for method, template, _, _ in owned_resource_cases(owner_world)}
         | UPLOAD_ROUTES
         | ACCOUNT_SCOPED_ROUTES
+        | WEBHOOK_ROUTES
     )
 
     assert protected_routes(client.app) == covered
@@ -391,13 +399,16 @@ def test_repeated_activation_reuses_one_account_per_identity(client):
 
 
 def test_unauthenticated_calls_reach_no_protected_route(client, owner_world):
-    """Every protected route answers 401 without a credential."""
+    """Every protected route answers 401 without a credential (webhooks fail closed)."""
 
     unguarded = []
     for method, path in sorted(protected_routes(client.app)):
         request_path = re.sub(r"\{[^}]+\}", "placeholder-id", path)
         status_code = client.request(method, request_path).status_code
-        if status_code != 401:
+        if (method, path) in WEBHOOK_ROUTES:
+            if status_code not in {401, 403, 503}:
+                unguarded.append(f"{method} {path} -> {status_code}")
+        elif status_code != 401:
             unguarded.append(f"{method} {path} -> {status_code}")
 
     assert not unguarded, "Routes reachable without a credential: " + ", ".join(unguarded)

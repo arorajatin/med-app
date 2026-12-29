@@ -17,6 +17,11 @@ const RAVI = {
   updated_at: "2026-07-02T00:00:00Z",
 };
 
+const TELEGRAM_DISABLED = () => ({
+  status: 503,
+  body: { detail: "Telegram ingestion is not enabled." },
+});
+
 function renderFamilySpace(onUnauthenticated = vi.fn()) {
   render(<FamilySpace onUnauthenticated={onUnauthenticated} />);
   return onUnauthenticated;
@@ -24,7 +29,10 @@ function renderFamilySpace(onUnauthenticated = vi.fn()) {
 
 describe("FamilySpace", () => {
   it("lists every profile the account manages and marks your own", async () => {
-    mockApi({ "GET /profiles": [SELF_PROFILE, RAVI] });
+    mockApi({
+      "GET /profiles": [SELF_PROFILE, RAVI],
+      "GET /integrations/telegram": TELEGRAM_DISABLED,
+    });
 
     renderFamilySpace();
 
@@ -39,6 +47,7 @@ describe("FamilySpace", () => {
     let created = false;
     const { calls } = mockApi({
       "GET /profiles": () => ({ body: created ? [SELF_PROFILE, RAVI] : [SELF_PROFILE] }),
+      "GET /integrations/telegram": TELEGRAM_DISABLED,
       "POST /profiles": () => {
         created = true;
         return { status: 201, body: RAVI };
@@ -60,7 +69,10 @@ describe("FamilySpace", () => {
   });
 
   it("keeps an incomplete family member on the form and sends nothing", async () => {
-    const { calls } = mockApi({ "GET /profiles": [SELF_PROFILE] });
+    const { calls } = mockApi({
+      "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": TELEGRAM_DISABLED,
+    });
 
     renderFamilySpace();
 
@@ -78,6 +90,7 @@ describe("FamilySpace", () => {
   it("shows the service's own refusal, such as a second self profile", async () => {
     mockApi({
       "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": TELEGRAM_DISABLED,
       "POST /profiles": () => ({
         status: 409,
         body: { detail: "This account already has a self profile." },
@@ -100,10 +113,114 @@ describe("FamilySpace", () => {
   it("signs out when the session is no longer valid", async () => {
     mockApi({
       "GET /profiles": () => ({ status: 401, body: { detail: "Your session has ended." } }),
+      "GET /integrations/telegram": () => ({
+        status: 401,
+        body: { detail: "Your session has ended." },
+      }),
     });
 
     const onUnauthenticated = renderFamilySpace();
 
     await waitFor(() => expect(onUnauthenticated).toHaveBeenCalled());
+  });
+
+  it("handles disabled Telegram integration cleanly", async () => {
+    mockApi({
+      "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": TELEGRAM_DISABLED,
+    });
+
+    renderFamilySpace();
+
+    expect(
+      await screen.findByText("Telegram forwarding is not enabled for this deployment."),
+    ).toBeInTheDocument();
+  });
+
+  it("generates a Telegram link code and shows the /start instruction", async () => {
+    mockApi({
+      "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": {
+        enabled: true,
+        linked: false,
+        linked_at: null,
+        bot_username: "medvault_bot",
+      },
+      "POST /integrations/telegram/link-code": () => ({
+        status: 201,
+        body: {
+          code: "abc123def456",
+          expires_at: "2026-07-02T00:10:00Z",
+          bot_username: "medvault_bot",
+          command: "/start abc123def456",
+        },
+      }),
+    });
+
+    renderFamilySpace();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Generate link code" }));
+
+    expect(await screen.findByText("/start abc123def456")).toBeInTheDocument();
+    expect(screen.getByText(/@medvault_bot/)).toBeInTheDocument();
+  });
+
+  it("shows linked Telegram status and unlinks on request", async () => {
+    let linked = true;
+    const { calls } = mockApi({
+      "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": () => ({
+        body: {
+          enabled: true,
+          linked,
+          linked_at: linked ? "2026-07-02T00:00:00Z" : null,
+          bot_username: "medvault_bot",
+        },
+      }),
+      "DELETE /integrations/telegram": () => {
+        linked = false;
+        return {
+          body: {
+            unlinked: true,
+            revoked_at: "2026-07-02T01:00:00Z",
+          },
+        };
+      },
+    });
+
+    renderFamilySpace();
+
+    expect(await screen.findByText(/Telegram is linked/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Unlink Telegram" }));
+
+    expect(await screen.findByRole("button", { name: "Generate link code" })).toBeInTheDocument();
+    expect(calls.some((entry) => entry.method === "DELETE" && entry.path === "/integrations/telegram")).toBe(true);
+  });
+
+  it("offers retry when loading Telegram status fails transiently", async () => {
+    let attempts = 0;
+    mockApi({
+      "GET /profiles": [SELF_PROFILE],
+      "GET /integrations/telegram": () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return { status: 500, body: { detail: "Temporary error." } };
+        }
+        return {
+          body: {
+            enabled: true,
+            linked: false,
+            linked_at: null,
+            bot_username: "@medvault_bot",
+          },
+        };
+      },
+    });
+
+    renderFamilySpace();
+
+    expect(await screen.findByText("Temporary error.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Generate link code" })).toBeInTheDocument();
   });
 });

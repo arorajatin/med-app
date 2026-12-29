@@ -211,7 +211,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "source_channel IN ('direct_file', 'camera')", name="ck_ingestions_source_channel"
+            "source_channel IN ('direct_file', 'camera', 'telegram')",
+            name="ck_ingestions_source_channel",
         ),
         sa.ForeignKeyConstraint(
             ["account_id"],
@@ -946,11 +947,200 @@ def upgrade() -> None:
     op.create_index(
         "ix_ingestion_assignments_ingestion_id", "ingestion_assignments", ["ingestion_id"]
     )
+    op.create_table(
+        "telegram_account_links",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("telegram_user_id", sa.String(length=64), nullable=False),
+        sa.Column("telegram_chat_id", sa.String(length=64), nullable=False),
+        sa.Column("linked_by_identity_id", sa.String(), nullable=False),
+        sa.Column("linked_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["linked_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_telegram_account_links_account_id"),
+        "telegram_account_links",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_telegram_account_links_telegram_user_id"),
+        "telegram_account_links",
+        ["telegram_user_id"],
+        unique=False,
+    )
+    op.create_index(
+        "uq_telegram_links_active_account",
+        "telegram_account_links",
+        ["account_id"],
+        unique=True,
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.create_index(
+        "uq_telegram_links_active_user",
+        "telegram_account_links",
+        ["telegram_user_id"],
+        unique=True,
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.create_table(
+        "telegram_link_codes",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("created_by_identity_id", sa.String(), nullable=False),
+        sa.Column("code_salt", sa.String(length=64), nullable=False),
+        sa.Column("code_hash", sa.String(length=64), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_telegram_link_codes_account_id"),
+        "telegram_link_codes",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_table(
+        "telegram_webhook_updates",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("update_id", sa.BigInteger(), nullable=False),
+        sa.Column("received_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("status", sa.String(length=40), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_telegram_webhook_updates_update_id"),
+        "telegram_webhook_updates",
+        ["update_id"],
+        unique=True,
+    )
+    op.create_table(
+        "telegram_media_group_parts",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("account_id", sa.String(), nullable=False),
+        sa.Column("telegram_user_id", sa.String(length=64), nullable=False),
+        sa.Column("telegram_chat_id", sa.String(length=64), nullable=False),
+        sa.Column("media_group_id", sa.String(length=128), nullable=False),
+        sa.Column("message_id", sa.BigInteger(), nullable=False),
+        sa.Column("file_id", sa.String(length=256), nullable=False),
+        sa.Column("file_name", sa.String(length=260), nullable=False),
+        sa.Column("mime_type", sa.String(length=160), nullable=True),
+        sa.Column("status", sa.String(length=20), nullable=False),
+        sa.Column("claim_token", sa.String(length=64), nullable=True),
+        sa.Column("finalized_ingestion_id", sa.String(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "status IN ('staged', 'processing', 'finalized', 'failed')",
+            name="ck_telegram_media_group_status",
+        ),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["finalized_ingestion_id"],
+            ["ingestions.id"],
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint(
+            "account_id",
+            "media_group_id",
+            "message_id",
+            name="uq_telegram_media_group_message",
+        ),
+    )
+    op.create_index(
+        op.f("ix_telegram_media_group_parts_account_id"),
+        "telegram_media_group_parts",
+        ["account_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_telegram_media_group_parts_finalized_ingestion_id"),
+        "telegram_media_group_parts",
+        ["finalized_ingestion_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_telegram_media_group_parts_media_group_id"),
+        "telegram_media_group_parts",
+        ["media_group_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_telegram_media_group_parts_telegram_user_id"),
+        "telegram_media_group_parts",
+        ["telegram_user_id"],
+        unique=False,
+    )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index(
+        op.f("ix_telegram_media_group_parts_telegram_user_id"),
+        table_name="telegram_media_group_parts",
+    )
+    op.drop_index(
+        op.f("ix_telegram_media_group_parts_media_group_id"),
+        table_name="telegram_media_group_parts",
+    )
+    op.drop_index(
+        op.f("ix_telegram_media_group_parts_finalized_ingestion_id"),
+        table_name="telegram_media_group_parts",
+    )
+    op.drop_index(
+        op.f("ix_telegram_media_group_parts_account_id"),
+        table_name="telegram_media_group_parts",
+    )
+    op.drop_table("telegram_media_group_parts")
+    op.drop_index(
+        op.f("ix_telegram_webhook_updates_update_id"), table_name="telegram_webhook_updates"
+    )
+    op.drop_table("telegram_webhook_updates")
+    op.drop_index(op.f("ix_telegram_link_codes_account_id"), table_name="telegram_link_codes")
+    op.drop_table("telegram_link_codes")
+    op.drop_index(
+        "uq_telegram_links_active_user",
+        table_name="telegram_account_links",
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.drop_index(
+        "uq_telegram_links_active_account",
+        table_name="telegram_account_links",
+        sqlite_where=sa.text("revoked_at IS NULL"),
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
+    op.drop_index(
+        op.f("ix_telegram_account_links_telegram_user_id"),
+        table_name="telegram_account_links",
+    )
+    op.drop_index(
+        op.f("ix_telegram_account_links_account_id"), table_name="telegram_account_links"
+    )
+    op.drop_table("telegram_account_links")
     op.drop_table("ingestion_assignments")
     op.drop_table("profile_aliases")
     for table in ("profiles", "auth_identities", "ingestions", "extraction_attempts"):

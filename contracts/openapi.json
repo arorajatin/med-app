@@ -558,7 +558,8 @@
           "source_channel": {
             "enum": [
               "direct_file",
-              "camera"
+              "camera",
+              "telegram"
             ],
             "title": "Source Channel",
             "type": "string"
@@ -566,7 +567,8 @@
           "source_label": {
             "enum": [
               "File upload",
-              "Camera capture"
+              "Camera capture",
+              "Telegram"
             ],
             "title": "Source Label",
             "type": "string"
@@ -974,7 +976,8 @@
           "source_channel": {
             "enum": [
               "direct_file",
-              "camera"
+              "camera",
+              "telegram"
             ],
             "title": "Source Channel",
             "type": "string"
@@ -982,7 +985,8 @@
           "source_label": {
             "enum": [
               "File upload",
-              "Camera capture"
+              "Camera capture",
+              "Telegram"
             ],
             "title": "Source Label",
             "type": "string"
@@ -2631,6 +2635,136 @@
         "title": "SourceReferenceRead",
         "type": "object"
       },
+      "TelegramLinkCodeRead": {
+        "properties": {
+          "bot_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Username"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at",
+          "command"
+        ],
+        "title": "TelegramLinkCodeRead",
+        "type": "object"
+      },
+      "TelegramLinkStatusRead": {
+        "properties": {
+          "bot_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Username"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "linked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked At"
+          }
+        },
+        "required": [
+          "enabled",
+          "linked"
+        ],
+        "title": "TelegramLinkStatusRead",
+        "type": "object"
+      },
+      "TelegramUnlinkRead": {
+        "properties": {
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "unlinked": {
+            "title": "Unlinked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unlinked"
+        ],
+        "title": "TelegramUnlinkRead",
+        "type": "object"
+      },
+      "TelegramWebhookAck": {
+        "properties": {
+          "ingestion_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingestion Id"
+          },
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "TelegramWebhookAck",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3516,6 +3650,58 @@
         "summary": "Patch Ingestion Rename"
       }
     },
+    "/integrations/telegram": {
+      "delete": {
+        "operationId": "delete_telegram_integration_integrations_telegram_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramUnlinkRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Telegram Integration"
+      },
+      "get": {
+        "operationId": "get_telegram_integration_integrations_telegram_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Telegram Integration"
+      }
+    },
+    "/integrations/telegram/link-code": {
+      "post": {
+        "operationId": "post_telegram_link_code_integrations_telegram_link_code_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkCodeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Telegram Link Code"
+      }
+    },
     "/observations/{observation_id}": {
       "patch": {
         "operationId": "patch_observation_observations__observation_id__patch",
@@ -4329,6 +4515,24 @@
           }
         },
         "summary": "Review Record Extraction"
+      }
+    },
+    "/webhooks/telegram": {
+      "post": {
+        "operationId": "post_telegram_webhook_webhooks_telegram_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramWebhookAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Telegram Webhook"
       }
     }
   }

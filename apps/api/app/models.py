@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -165,7 +166,8 @@ class Ingestion(Base):
     __table_args__ = (
         Index("uq_ingestions_id_account", "id", "account_id", unique=True),
         CheckConstraint(
-            "source_channel IN ('direct_file', 'camera')", name="ck_ingestions_source_channel"
+            "source_channel IN ('direct_file', 'camera', 'telegram')",
+            name="ck_ingestions_source_channel",
         ),
     )
 
@@ -608,4 +610,104 @@ class AppointmentReview(Base):
         ForeignKey("appointments.id"), index=True, nullable=False
     )
     stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TelegramAccountLink(Base):
+    """Revocable one-to-one binding between an application account and a Telegram user."""
+
+    __tablename__ = "telegram_account_links"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["linked_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+        Index(
+            "uq_telegram_links_active_account",
+            "account_id",
+            unique=True,
+            sqlite_where=text("revoked_at IS NULL"),
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        Index(
+            "uq_telegram_links_active_user",
+            "telegram_user_id",
+            unique=True,
+            sqlite_where=text("revoked_at IS NULL"),
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    telegram_user_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    telegram_chat_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    linked_by_identity_id: Mapped[str] = mapped_column(String, nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramLinkCode(Base):
+    """Short-lived single-use salted hash code for linking a Telegram user to an account."""
+
+    __tablename__ = "telegram_link_codes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["created_by_identity_id", "account_id"],
+            ["auth_identities.id", "auth_identities.account_id"],
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    created_by_identity_id: Mapped[str] = mapped_column(String, nullable=False)
+    code_salt: Mapped[str] = mapped_column(String(64), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TelegramWebhookUpdate(Base):
+    """Idempotency ledger for received Telegram webhook update identifiers."""
+
+    __tablename__ = "telegram_webhook_updates"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    update_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class TelegramMediaGroupPart(Base):
+    """Staged photo part belonging to an in-flight Telegram media_group_id album."""
+
+    __tablename__ = "telegram_media_group_parts"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "media_group_id",
+            "message_id",
+            name="uq_telegram_media_group_message",
+        ),
+        CheckConstraint(
+            "status IN ('staged', 'processing', 'finalized', 'failed')",
+            name="ck_telegram_media_group_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    telegram_user_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    telegram_chat_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    media_group_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    message_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    file_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(260), nullable=False)
+    mime_type: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="staged", nullable=False)
+    claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    finalized_ingestion_id: Mapped[str | None] = mapped_column(
+        ForeignKey("ingestions.id"), index=True, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

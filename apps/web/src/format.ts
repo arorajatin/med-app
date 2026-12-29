@@ -14,6 +14,20 @@ export function formatReportedDate(iso: string | null): string {
   });
 }
 
+export function formatClockTime(iso: string | null): string {
+  if (iso === null) {
+    return "soon";
+  }
+  const parsed = new Date(withTimeZone(iso));
+  if (Number.isNaN(parsed.getTime())) {
+    return "soon";
+  }
+  return parsed.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /**
  * The API returns some timestamps without an offset. Those are UTC, so say so
  * rather than let the browser read them as local time and shift the date.

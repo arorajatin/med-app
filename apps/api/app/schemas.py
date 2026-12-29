@@ -207,8 +207,8 @@ class FeedItemRead(BaseModel):
     record_id: str | None
     profile: ProfileRead | None
     display_filename: str
-    source_channel: Literal["direct_file", "camera"]
-    source_label: Literal["File upload", "Camera capture"]
+    source_channel: Literal["direct_file", "camera", "telegram"]
+    source_label: Literal["File upload", "Camera capture", "Telegram"]
     completed_at: datetime
     report_date: date | None
     assignment_state: str
@@ -228,8 +228,8 @@ class DriveItemRead(BaseModel):
     record_id: str
     profile: ProfileRead
     display_filename: str
-    source_channel: Literal["direct_file", "camera"]
-    source_label: Literal["File upload", "Camera capture"]
+    source_channel: Literal["direct_file", "camera", "telegram"]
+    source_label: Literal["File upload", "Camera capture", "Telegram"]
     completed_at: datetime
     report_date: date | None
     record_type: str | None
@@ -555,3 +555,28 @@ class AppointmentReviewRead(BaseModel):
     appointment_id: str
     stars: int
     created_at: datetime
+
+
+class TelegramLinkStatusRead(BaseModel):
+    enabled: bool
+    linked: bool
+    linked_at: datetime | None = None
+    bot_username: str | None = None
+
+
+class TelegramLinkCodeRead(BaseModel):
+    code: str
+    expires_at: datetime
+    bot_username: str | None = None
+    command: str
+
+
+class TelegramUnlinkRead(BaseModel):
+    unlinked: bool
+    revoked_at: datetime | None = None
+
+
+class TelegramWebhookAck(BaseModel):
+    ok: bool = True
+    status: str
+    ingestion_id: str | None = None

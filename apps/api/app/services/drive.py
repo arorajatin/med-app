@@ -12,12 +12,13 @@ from app.services.memory import filter_permitted_memory_facts
 from app.storage import LocalPrivateStorage
 
 DriveGroupBy = Literal["month", "condition"]
-DriveSourceChannel = Literal["direct_file", "camera"]
-DriveSourceLabel = Literal["File upload", "Camera capture"]
+DriveSourceChannel = Literal["direct_file", "camera", "telegram"]
+DriveSourceLabel = Literal["File upload", "Camera capture", "Telegram"]
 
 SOURCE_LABELS: dict[DriveSourceChannel, DriveSourceLabel] = {
     "direct_file": "File upload",
     "camera": "Camera capture",
+    "telegram": "Telegram",
 }
 
 
@@ -60,7 +61,11 @@ def list_drive(
     for ingestion, record, profile in rows:
         assert ingestion.completed_at is not None
         channel: DriveSourceChannel = (
-            "camera" if ingestion.source_channel == "camera" else "direct_file"
+            "camera"
+            if ingestion.source_channel == "camera"
+            else "telegram"
+            if ingestion.source_channel == "telegram"
+            else "direct_file"
         )
         items_by_record[record.id] = DriveItemRead(
             ingestion_id=ingestion.id,
@@ -531,6 +536,14 @@ def delete_ingestion(
         .filter(
             models.MetricObservation.ingestion_id == ingestion.id,
             models.MetricObservation.account_id == account_id,
+        )
+        .delete(synchronize_session=False)
+    )
+    (
+        db.query(models.TelegramMediaGroupPart)
+        .filter(
+            models.TelegramMediaGroupPart.finalized_ingestion_id == ingestion.id,
+            models.TelegramMediaGroupPart.account_id == account_id,
         )
         .delete(synchronize_session=False)
     )

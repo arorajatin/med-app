@@ -420,7 +420,9 @@ export function ReportDetail({
                 <dd className="m-0">
                   {ingestion.source_channel === "camera"
                     ? "Camera capture"
-                    : "File upload"}
+                    : ingestion.source_channel === "telegram"
+                      ? "Telegram"
+                      : "File upload"}
                 </dd>
               </div>
               <div>

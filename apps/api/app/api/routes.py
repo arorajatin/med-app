@@ -15,10 +15,16 @@ from fastapi import (
     status,
 )
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import models
 from app.ai.base import Extractor
-from app.api.deps import get_extractor, get_storage
+from app.api.deps import (
+    get_extractor,
+    get_storage,
+    get_telegram_client,
+    require_telegram_webhook_secret,
+)
 from app.auth import get_current_user
 from app.config import Settings, get_settings
 from app.database import get_db
@@ -62,6 +68,10 @@ from app.schemas import (
     ReportDeleteRead,
     ReportRenameRequest,
     SelfProfileUpdate,
+    TelegramLinkCodeRead,
+    TelegramLinkStatusRead,
+    TelegramUnlinkRead,
+    TelegramWebhookAck,
 )
 from app.services.accounts import AccountContext, resolve_account_context
 from app.services.appointments import generate_checklist
@@ -101,6 +111,13 @@ from app.services.onboarding import (
     self_profile,
 )
 from app.services.patient_matching import normalize_patient_name
+from app.services.telegram import (
+    TelegramBotClient,
+    create_telegram_link_code,
+    get_telegram_status,
+    handle_telegram_webhook,
+    unlink_telegram_account,
+)
 from app.storage import LocalPrivateStorage
 
 router = APIRouter()
@@ -881,6 +898,81 @@ def create_appointment_review(
     db.commit()
     db.refresh(review)
     return review
+
+
+@router.get("/integrations/telegram", response_model=TelegramLinkStatusRead)
+def get_telegram_integration(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> TelegramLinkStatusRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return get_telegram_status(db, account_id=account_id, settings=settings)
+
+
+@router.post(
+    "/integrations/telegram/link-code",
+    response_model=TelegramLinkCodeRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_telegram_link_code(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> TelegramLinkCodeRead:
+    context = _account_context(db, user=user, settings=settings)
+    return create_telegram_link_code(
+        db,
+        account_id=context.account.id,
+        identity_id=context.identity.id,
+        settings=settings,
+    )
+
+
+@router.delete("/integrations/telegram", response_model=TelegramUnlinkRead)
+def delete_telegram_integration(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> TelegramUnlinkRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return unlink_telegram_account(db, account_id=account_id, settings=settings)
+
+
+@router.post(
+    "/webhooks/telegram",
+    response_model=TelegramWebhookAck,
+    dependencies=[Depends(require_telegram_webhook_secret)],
+)
+async def post_telegram_webhook(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalPrivateStorage = Depends(get_storage),
+    extractor: Extractor = Depends(get_extractor),
+    telegram_client: TelegramBotClient = Depends(get_telegram_client),
+) -> TelegramWebhookAck:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Telegram webhook JSON payload.",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Telegram webhook JSON payload.",
+        )
+    return await run_in_threadpool(
+        handle_telegram_webhook,
+        db,
+        payload=payload,
+        settings=settings,
+        storage=storage,
+        extractor=extractor,
+        client=telegram_client,
+    )
 
 
 def _account_context(db: Session, *, user: CurrentUser, settings: Settings) -> AccountContext:

@@ -83,6 +83,56 @@ class LocalPrivateStorage:
             sha256=digest.hexdigest(),
         )
 
+    def save_bytes(
+        self,
+        *,
+        account_id: str,
+        ingestion_id: str,
+        part_id: str,
+        filename: str,
+        content: bytes,
+    ) -> StoredFile:
+        cleaned_filename = re.sub(
+            r"[\x00-\x1f\x7f]", "", (filename or "upload").replace("\\", "/").split("/")[-1]
+        )
+        if not cleaned_filename.strip() or len(cleaned_filename) > 260:
+            raise UploadValidationError(
+                "invalid_filename", "Use a filename between 1 and 260 characters."
+            )
+        size = len(content)
+        if size > self.max_upload_bytes:
+            raise UploadValidationError(
+                "document_too_large",
+                "The report exceeds the upload size limit (at most 15 MB).",
+                413,
+            )
+        object_key = (
+            Path("accounts")
+            / account_id
+            / "ingestions"
+            / ingestion_id
+            / "parts"
+            / part_id
+            / str(uuid4())
+        )
+        target = self.root / object_key
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            mime_type = validate_source(target, size_bytes=size)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+
+        return StoredFile(
+            storage_bucket="local-private",
+            object_key=str(object_key),
+            size_bytes=size,
+            mime_type=mime_type,
+            filename=cleaned_filename,
+            sha256=sha256(content).hexdigest(),
+        )
+
     def save_raw_output(
         self, *, account_id: str, ingestion_id: str, attempt_id: str, payload: bytes
     ) -> tuple[str, str]:
