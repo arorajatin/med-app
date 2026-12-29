@@ -24,7 +24,12 @@ class Settings(BaseSettings):
     storage_backend: Literal["local", "supabase"] = "local"
     aws_region: str | None = None
     aws_textract_staging_bucket: str | None = None
+    aws_textract_output_bucket: str | None = None
+    aws_textract_sns_topic_arn: str | None = None
+    aws_textract_sqs_queue_arn: str | None = None
+    aws_textract_role_arn: str | None = None
     aws_kms_key_arn: str | None = None
+    bedrock_model_id: str = "mistral.mistral-large-3-675b-instruct"
     production_extraction_enabled: bool = False
     bedrock_zdr_verified: bool = False
     extraction_provider: str = "mock"
@@ -53,6 +58,10 @@ class Settings(BaseSettings):
         "supabase_service_storage_key",
         "aws_region",
         "aws_textract_staging_bucket",
+        "aws_textract_output_bucket",
+        "aws_textract_sns_topic_arn",
+        "aws_textract_sqs_queue_arn",
+        "aws_textract_role_arn",
         "aws_kms_key_arn",
         "telegram_bot_token",
         "telegram_webhook_secret",
@@ -97,10 +106,38 @@ class Settings(BaseSettings):
 
 
 REQUIRED_PRODUCTION_REGION = "ap-south-1"
+REQUIRED_BEDROCK_MODEL_ID = "mistral.mistral-large-3-675b-instruct"
 MAX_SIGNED_URL_TTL_SECONDS = 60
 PROHIBITED_PRODUCTION_DB_USERS = frozenset(
     {"postgres", "supabase_admin", "service_role", "rdsadmin"}
 )
+
+
+def is_valid_aws_arn(
+    arn: str | None,
+    *,
+    service: str,
+    region: str | None,
+    resource_prefix: str = "",
+) -> bool:
+    """Validate a strict 6-segment commercial AWS ARN (arn:aws:<service>:<region>:<account>:<res>)."""
+
+    if not arn:
+        return False
+    parts = arn.strip().split(":", 5)
+    if len(parts) != 6:
+        return False
+    prefix, partition, arn_service, arn_region, account_id, resource = parts
+    if prefix != "arn" or partition != "aws" or arn_service != service:
+        return False
+    expected_region = "" if region is None else region
+    if arn_region != expected_region:
+        return False
+    if not (account_id.isdigit() and len(account_id) == 12):
+        return False
+    if not resource or (resource_prefix and not resource.startswith(resource_prefix)):
+        return False
+    return True
 
 
 def validate_production_data_boundary(settings: Settings) -> None:
@@ -178,11 +215,22 @@ def validate_production_data_boundary(settings: Settings) -> None:
                 f"AWS_REGION must be '{REQUIRED_PRODUCTION_REGION}' when "
                 "PRODUCTION_EXTRACTION_ENABLED is true."
             )
+        if settings.bedrock_model_id.strip() != REQUIRED_BEDROCK_MODEL_ID:
+            raise ValueError(
+                f"BEDROCK_MODEL_ID must be '{REQUIRED_BEDROCK_MODEL_ID}' when "
+                "PRODUCTION_EXTRACTION_ENABLED is true; cross-region inference profiles and "
+                "alternate models are prohibited."
+            )
         if not settings.aws_kms_key_arn:
             raise ValueError(
                 "AWS_KMS_KEY_ARN is required when PRODUCTION_EXTRACTION_ENABLED is true."
             )
-        if f":{REQUIRED_PRODUCTION_REGION}:" not in settings.aws_kms_key_arn:
+        if not is_valid_aws_arn(
+            settings.aws_kms_key_arn,
+            service="kms",
+            region=REQUIRED_PRODUCTION_REGION,
+            resource_prefix="key/",
+        ):
             raise ValueError(
                 f"AWS_KMS_KEY_ARN must reference a key in '{REQUIRED_PRODUCTION_REGION}'."
             )
@@ -191,6 +239,53 @@ def validate_production_data_boundary(settings: Settings) -> None:
                 "AWS_TEXTRACT_STAGING_BUCKET is required when "
                 "PRODUCTION_EXTRACTION_ENABLED is true."
             )
+        if settings.aws_textract_sns_topic_arn and not is_valid_aws_arn(
+            settings.aws_textract_sns_topic_arn,
+            service="sns",
+            region=REQUIRED_PRODUCTION_REGION,
+        ):
+            raise ValueError(
+                "AWS_TEXTRACT_SNS_TOPIC_ARN must reference a topic in "
+                f"'{REQUIRED_PRODUCTION_REGION}'."
+            )
+        if settings.aws_textract_sqs_queue_arn and not is_valid_aws_arn(
+            settings.aws_textract_sqs_queue_arn,
+            service="sqs",
+            region=REQUIRED_PRODUCTION_REGION,
+        ):
+            raise ValueError(
+                "AWS_TEXTRACT_SQS_QUEUE_ARN must reference a queue in "
+                f"'{REQUIRED_PRODUCTION_REGION}'."
+            )
+        if settings.aws_textract_role_arn and not is_valid_aws_arn(
+            settings.aws_textract_role_arn,
+            service="iam",
+            region=None,
+            resource_prefix="role/",
+        ):
+            raise ValueError(
+                "AWS_TEXTRACT_ROLE_ARN must be a valid IAM role ARN (arn:aws:iam::<account>:role/...)."
+            )
+        if settings.extraction_provider.strip().lower() == "production":
+            if not settings.aws_textract_output_bucket:
+                raise ValueError(
+                    "AWS_TEXTRACT_OUTPUT_BUCKET is required when "
+                    "EXTRACTION_PROVIDER is 'production'."
+                )
+            if not settings.aws_textract_sns_topic_arn:
+                raise ValueError(
+                    "AWS_TEXTRACT_SNS_TOPIC_ARN is required when "
+                    "EXTRACTION_PROVIDER is 'production'."
+                )
+            if not settings.aws_textract_sqs_queue_arn:
+                raise ValueError(
+                    "AWS_TEXTRACT_SQS_QUEUE_ARN is required when "
+                    "EXTRACTION_PROVIDER is 'production'."
+                )
+            if not settings.aws_textract_role_arn:
+                raise ValueError(
+                    "AWS_TEXTRACT_ROLE_ARN is required when EXTRACTION_PROVIDER is 'production'."
+                )
         if not settings.bedrock_zdr_verified:
             raise ValueError(
                 "BEDROCK_ZDR_VERIFIED must be true when PRODUCTION_EXTRACTION_ENABLED is true."

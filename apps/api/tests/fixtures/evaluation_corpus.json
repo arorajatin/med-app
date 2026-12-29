@@ -1,0 +1,134 @@
+{
+  "corpus_version": "2026.12.v1-deidentified-en",
+  "language": "en",
+  "gates": {
+    "max_false_automatic_assignments": 0,
+    "min_lab_tuple_precision": 0.995,
+    "min_source_page_attribution_accuracy": 0.995,
+    "max_unanchored_observations": 0,
+    "min_prescription_precision": 0.95,
+    "max_ungrounded_documented_conditions": 0
+  },
+  "cases": [
+    {
+      "id": "digital-lab-with-literal-condition",
+      "kind": "digital_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "native_text",
+      "expected_routing_reason": "all_pages_passed_native_gate",
+      "expected_document_type": "lab_report",
+      "expected_profile_match": "Asha Rao",
+      "pages": [
+        "City Diagnostics Lab report\nPatient: Asha Rao\nDate of birth: 1980-05-04\nReport date: 2026-09-10\nComplete Blood Count and Renal Panel Summary\nHemoglobin 13.4 g/dL\nCreatinine 0.9 mg/dL\nDiagnosis: hypothyroidism.\nVerified by laboratory pathologist on site."
+      ],
+      "expected_lab_tuples": [
+        ["Hemoglobin", 13.4, "g/dL", 1],
+        ["Creatinine", 0.9, "mg/dL", 1]
+      ],
+      "expected_documented_conditions": ["hypothyroidism"],
+      "expected_prescriptions": []
+    },
+    {
+      "id": "scanned-raster-lab-pdf",
+      "kind": "raster_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "textract_ocr",
+      "expected_routing_reason": "high_raster_coverage",
+      "expected_document_type": "lab_report",
+      "expected_profile_match": "Ravi Rao",
+      "ocr_pages": [
+        "Metro Lab report\nPatient: Ravi Rao\nReport date: 2026-09-12\nHemoglobin 14.1 g/dL\nGlucose 98 mg/dL"
+      ],
+      "expected_lab_tuples": [
+        ["Hemoglobin", 14.1, "g/dL", 1],
+        ["Glucose", 98, "mg/dL", 1]
+      ],
+      "expected_documented_conditions": [],
+      "expected_prescriptions": []
+    },
+    {
+      "id": "mixed-page-pdf-one-deficient-page",
+      "kind": "mixed_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "textract_ocr",
+      "expected_routing_reason": "low_word_count",
+      "expected_document_type": "lab_report",
+      "expected_profile_match": "Asha Rao",
+      "pages": [
+        "Metro Pathology Lab report\nPatient: Asha Rao\nReport date: 2026-09-14\nRoutine Chemistry Panel Results for Outpatient Follow Up Visit\nHemoglobin 12.9 g/dL\nCreatinine 1.0 mg/dL\nAll quality controls passed prior to release.",
+        "Page two summary"
+      ],
+      "ocr_pages": [
+        "Metro Pathology Lab report\nPatient: Asha Rao\nReport date: 2026-09-14\nHemoglobin 12.9 g/dL",
+        "Creatinine 1.0 mg/dL"
+      ],
+      "expected_lab_tuples": [
+        ["Hemoglobin", 12.9, "g/dL", 1],
+        ["Creatinine", 1.0, "mg/dL", 2]
+      ],
+      "expected_documented_conditions": [],
+      "expected_prescriptions": []
+    },
+    {
+      "id": "ordered-multi-image-prescription",
+      "kind": "ordered_image_set",
+      "source_channel": "camera",
+      "expected_processing_method": "textract_ocr",
+      "expected_routing_reason": "image_input_requires_ocr",
+      "expected_document_type": "prescription",
+      "expected_profile_match": "Asha Rao",
+      "ocr_pages": [
+        "Outpatient Prescription\nPatient: Asha Rao\nReport date: 2026-09-15\nTablet Metformin 500 mg once daily after dinner",
+        "Tablet Atorvastatin 10 mg at night\nFollow-up in 4 weeks"
+      ],
+      "expected_lab_tuples": [],
+      "expected_documented_conditions": [],
+      "expected_prescriptions": [
+        ["Metformin", 1],
+        ["Atorvastatin", 2]
+      ]
+    },
+    {
+      "id": "condition-negatives-never-promoted",
+      "kind": "digital_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "native_text",
+      "expected_routing_reason": "all_pages_passed_native_gate",
+      "expected_document_type": "lab_report",
+      "expected_profile_match": null,
+      "pages": [
+        "Apex Diagnostics Lab report\nPatient: Unknown Person\nReport date: 2026-09-18\nGlucose 185 mg/dL\nTablet Metformin 500 mg\nFamily history: diabetes.\nPatient has no asthma.\nAll automated analyzer checks completed normally today."
+      ],
+      "proposed_invalid_conditions": ["diabetes", "asthma"],
+      "expected_lab_tuples": [
+        ["Glucose", 185, "mg/dL", 1]
+      ],
+      "expected_documented_conditions": [],
+      "expected_prescriptions": []
+    },
+    {
+      "id": "unsupported-document-type",
+      "kind": "digital_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "native_text",
+      "expected_routing_reason": "all_pages_passed_native_gate",
+      "expected_failure_code": "unsupported_document_type",
+      "provider_document_type": "insurance_claim",
+      "pages": [
+        "Hospital Insurance Claim Reimbursement Form\nPolicy number 99887766\nSubmitted by outpatient billing desk on 2026-09-19 for review and administrative settlement processing."
+      ]
+    },
+    {
+      "id": "unsupported-language-input",
+      "kind": "digital_pdf",
+      "source_channel": "direct_file",
+      "expected_processing_method": "native_text",
+      "expected_routing_reason": "all_pages_passed_native_gate",
+      "expected_failure_code": "unsupported_language",
+      "provider_language": "hi",
+      "pages": [
+        "Prathmik Janch Report\nPatient: Asha Rao\nReport date: 2026-09-20\nYeh report hindi bhasha mein likhi gayi hai aur v1 mein samarthit nahi hai."
+      ]
+    }
+  ]
+}

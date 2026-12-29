@@ -9,7 +9,11 @@ CONDITION_FIELD_TOKENS = frozenset({"condition", "diagnosis", "disease", "impres
 CONDITION_SAFETY_POLICY = "literal_source_validation_required"
 BASELINE_DOCUMENT_TYPES = frozenset({"medical_record", "lab_report", "prescription"})
 BASELINE_METADATA_TYPES = frozenset({"document_type", "record_date"})
+PRODUCTION_METADATA_TYPES = frozenset(
+    {"document_type", "record_date", "issuer_name", "display_filename"}
+)
 BASELINE_MEMORY_SUBTYPES = frozenset({"prescription_medication", "prescription_instruction"})
+DOCUMENTED_CONDITION_SUBTYPE = "documented_condition_candidate"
 BASELINE_MEMORY_CATEGORIES = frozenset({"medication", "test_result", "follow_up"})
 USER_ATTESTED_PROVENANCE = "user_attested"
 USER_ATTESTED_CATEGORIES = frozenset({"condition", "medication"})
@@ -61,18 +65,33 @@ def _references_are_structured(references: Iterable[SourceReferenceData]) -> boo
     )
 
 
+def _is_validated_documented_condition(candidate: MemoryCandidateDatum) -> bool:
+    return (
+        candidate.subtype == DOCUMENTED_CONDITION_SUBTYPE
+        and isinstance(candidate.exact_condition_text, str)
+        and bool(candidate.exact_condition_text.strip())
+        and candidate.value == {"text": candidate.exact_condition_text}
+        and _references_are_structured(candidate.source_references)
+    )
+
+
 def enforce_condition_safety(
     extraction: DocumentExtraction,
     *,
     allow_baseline_items: bool = False,
+    allow_documented_conditions: bool = False,
+    provider_output_persisted: bool = False,
 ) -> DocumentExtraction:
     """Fail closed until literal documented-condition validation is enabled."""
 
+    permitted_metadata_types = (
+        PRODUCTION_METADATA_TYPES if allow_documented_conditions else BASELINE_METADATA_TYPES
+    )
     metadata = [
         item
         for item in extraction.metadata_candidates
         if allow_baseline_items
-        and item.metadata_type in BASELINE_METADATA_TYPES
+        and item.metadata_type in permitted_metadata_types
         and _references_are_structured(item.source_references)
     ]
     observations = [
@@ -84,9 +103,14 @@ def enforce_condition_safety(
         item
         for item in extraction.memory_candidates
         if allow_baseline_items
-        and item.subtype in BASELINE_MEMORY_SUBTYPES
-        and not is_condition_shaped_candidate(item)
-        and _references_are_structured(item.source_references)
+        and (
+            (
+                item.subtype in BASELINE_MEMORY_SUBTYPES
+                and not is_condition_shaped_candidate(item)
+                and _references_are_structured(item.source_references)
+            )
+            or (allow_documented_conditions and _is_validated_documented_condition(item))
+        )
     ]
     patient_evidence = [
         item
@@ -114,9 +138,9 @@ def enforce_condition_safety(
         "item_count": retained_item_count,
         "condition_safety": {
             "policy": CONDITION_SAFETY_POLICY,
-            "condition_output_enabled": False,
+            "condition_output_enabled": allow_baseline_items and allow_documented_conditions,
             "baseline_item_output_enabled": allow_baseline_items,
-            "provider_output_persisted": False,
+            "provider_output_persisted": allow_baseline_items and provider_output_persisted,
             "omitted_item_count": provider_item_count - retained_item_count,
         },
     }

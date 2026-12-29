@@ -8,6 +8,7 @@ from app.ai.base import (
     SourceReferenceData,
 )
 from app.ai.mock_provider import MockExtractor
+from app.ai.production_provider import ProductionExtractor
 
 __all__ = [
     "DocumentExtraction",
@@ -17,5 +18,6 @@ __all__ = [
     "MetricObservationDatum",
     "MockExtractor",
     "PatientEvidenceDatum",
+    "ProductionExtractor",
     "SourceReferenceData",
 ]

@@ -2,6 +2,11 @@ from fastapi import Depends, HTTPException, Request, status
 
 from app.ai.base import Extractor
 from app.ai.mock_provider import MockExtractor
+from app.ai.production_provider import (
+    ProviderConfigurationError,
+    build_production_extractor,
+    validate_production_extraction_config,
+)
 from app.config import Settings, get_settings
 from app.document_inputs import MAX_DOCUMENT_BYTES
 from app.services.abha import (
@@ -24,13 +29,22 @@ def get_storage(settings: Settings = Depends(get_settings)) -> PrivateStorage:
     return build_storage(settings)
 
 
+MOCK_ALLOWED_ENVIRONMENTS = frozenset({"local", "test"})
+
+
 def build_extractor(settings: Settings) -> Extractor:
-    if settings.extraction_provider == "mock":
-        if settings.production_extraction_enabled:
+    provider = settings.extraction_provider.strip().lower()
+    if provider == "mock":
+        env = settings.environment.strip().lower()
+        if settings.production_extraction_enabled or env not in MOCK_ALLOWED_ENVIRONMENTS:
             raise RuntimeError(
-                "MockExtractor is prohibited when PRODUCTION_EXTRACTION_ENABLED is true."
+                "MockExtractor is permitted only when ENVIRONMENT is 'local' or 'test' "
+                "and PRODUCTION_EXTRACTION_ENABLED is false."
             )
         return MockExtractor()
+    if provider == "production":
+        config = validate_production_extraction_config(settings)
+        return build_production_extractor(config)
     raise NotImplementedError(
         f"Extraction provider is not implemented: {settings.extraction_provider}"
     )
@@ -42,6 +56,11 @@ def get_extractor(settings: Settings = Depends(get_settings)) -> Extractor:
     except NotImplementedError as exc:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=str(exc),
+        ) from exc
+    except (ProviderConfigurationError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
 

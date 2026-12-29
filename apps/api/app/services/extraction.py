@@ -11,6 +11,7 @@ from app.ai.base import DocumentPart, Extractor, SourceReferenceData
 from app.ai.condition_safety import enforce_condition_safety
 from app.ai.mock_provider import MockExtractor
 from app.ai.normalization import validate_extraction
+from app.ai.production_provider import ProductionExtractor
 from app.ai.source_layout import ExtractionValidationError, native_layout
 from app.services.common import recalculate_review_state
 from app.services.ingestions import automatic_assignment, latest_successful_attempt
@@ -91,6 +92,10 @@ def run_extraction_job(
     db.refresh(attempt)
 
     raw_key: str | None = None
+    captured_processing_method: str | None = None
+    captured_routing_reason: str | None = None
+    captured_provider_components: dict | None = None
+    production_pipeline_completed = False
     try:
         if (
             ingestion.upload_state != "complete"
@@ -115,14 +120,60 @@ def run_extraction_job(
             for part, source in zip(parts, document_parts, strict=True)
         ):
             raise ExtractionValidationError("invalid_document_input")
-        layout = native_layout(document_parts)
-        extraction = extractor.extract_with_layout(parts=document_parts, layout=layout)
-        if type(extractor) is MockExtractor:
-            extraction = validate_extraction(extraction, layout)
-        extraction = enforce_condition_safety(
-            extraction,
-            allow_baseline_items=type(extractor) is MockExtractor,
-        )
+        raw_provider_payload: dict | None = None
+        if type(extractor) is ProductionExtractor:
+            if ingestion.source_channel not in {"direct_file", "camera"} or any(
+                part.authorization_basis != "authenticated_web_upload" for part in parts
+            ):
+                raise ExtractionValidationError("invalid_document_input")
+            extraction, layout, provider_components = extractor.run_pipeline(
+                parts=document_parts,
+                source_channel=ingestion.source_channel,
+                attempt_id=attempt.id,
+                ingestion_id=ingestion.id,
+            )
+            production_pipeline_completed = True
+            captured_processing_method = extraction.processing_method
+            captured_routing_reason = extraction.routing_reason
+            captured_provider_components = provider_components
+            attempt.provider_components = provider_components
+            extraction = validate_extraction(
+                extraction,
+                layout,
+                allow_documented_conditions=True,
+            )
+            raw_provider_payload = dict(extraction.raw_output)
+            extraction = enforce_condition_safety(
+                extraction,
+                allow_baseline_items=True,
+                allow_documented_conditions=True,
+                provider_output_persisted=True,
+            )
+        elif type(extractor) is MockExtractor:
+            layout = native_layout(document_parts)
+            extraction = extractor.extract_with_layout(parts=document_parts, layout=layout)
+            captured_processing_method = extraction.processing_method
+            captured_routing_reason = extraction.routing_reason
+            extraction = validate_extraction(
+                extraction,
+                layout,
+                allow_documented_conditions=False,
+            )
+            extraction = enforce_condition_safety(
+                extraction,
+                allow_baseline_items=True,
+                allow_documented_conditions=False,
+            )
+        else:
+            layout = native_layout(document_parts)
+            extraction = extractor.extract_with_layout(parts=document_parts, layout=layout)
+            captured_processing_method = extraction.processing_method
+            captured_routing_reason = extraction.routing_reason
+            extraction = enforce_condition_safety(
+                extraction,
+                allow_baseline_items=False,
+                allow_documented_conditions=False,
+            )
 
         ingestion = (
             db.query(models.Ingestion)
@@ -141,13 +192,17 @@ def run_extraction_job(
             db.rollback()
             return job
 
+        raw_audit_payload = {
+            **extraction.raw_output,
+            "source_layout": asdict(layout),
+        }
+        if raw_provider_payload is not None:
+            raw_audit_payload["provider_raw_output"] = raw_provider_payload
         raw_bucket, raw_key = storage.save_raw_output(
             account_id=job.account_id,
             ingestion_id=ingestion.id,
             attempt_id=attempt.id,
-            payload=json.dumps(
-                {**extraction.raw_output, "source_layout": asdict(layout)}, sort_keys=True
-            ).encode(),
+            payload=json.dumps(raw_audit_payload, sort_keys=True).encode(),
         )
         attempt.raw_output_bucket = raw_bucket
         attempt.raw_output_object_key = raw_key
@@ -207,19 +262,40 @@ def run_extraction_job(
         failure_code = (
             exc.code if isinstance(exc, ExtractionValidationError) else "extraction_failed"
         )
+        if type(extractor) is ProductionExtractor:
+            last_prov = extractor.last_attempt_provenance
+            if captured_processing_method is None:
+                captured_processing_method = last_prov.get("processing_method")
+            if captured_routing_reason is None:
+                captured_routing_reason = last_prov.get("routing_reason")
+            if captured_provider_components is None:
+                captured_provider_components = last_prov.get("provider_components")
+            if production_pipeline_completed:
+                extractor.emit_failure_telemetry(
+                    attempt_id=attempt.id,
+                    ingestion_id=ingestion.id,
+                    failure_code=failure_code,
+                    processing_method=captured_processing_method,
+                    routing_reason=captured_routing_reason,
+                    provider_components=captured_provider_components,
+                )
+        if captured_processing_method is not None:
+            attempt.processing_method = captured_processing_method
+        if captured_routing_reason is not None:
+            attempt.routing_reason = captured_routing_reason
+        if captured_provider_components is not None:
+            attempt.provider_components = captured_provider_components
         attempt.failure_code = failure_code
         attempt.finished_at = finished_at
         job.status = "failed"
         job.current_phase = None
         job.failure_code = failure_code
         job.finished_at = finished_at
-        # A conflicting automatic match rejects the attempt, not the document. The rollback
-        # left the earlier resolved assignment and its published output in place, so the
-        # ingestion keeps reporting the state that output supports.
-        superseded = failure_code == "assignment_conflict" and latest_successful_attempt(
-            db, ingestion_id=ingestion.id
-        )
-        ingestion.extraction_state = "ready" if superseded else "failed"
+        # A failed retry rejects the attempt, not the document. If an earlier attempt
+        # already succeeded and committed output, the rollback leaves that output in place
+        # so the ingestion keeps reporting "ready".
+        has_prior_success = latest_successful_attempt(db, ingestion_id=ingestion.id) is not None
+        ingestion.extraction_state = "ready" if has_prior_success else "failed"
         record_safe_failure_envelope(
             db,
             account_id=job.account_id,

@@ -777,7 +777,12 @@ def test_health_is_the_only_unauthenticated_endpoint(client):
             continue
         request_path = re.sub(r"\{[^}]+\}", "placeholder-id", path)
         status_code = client.request(method, request_path).status_code
-        if status_code != 401:
+        # Secret-authenticated webhook endpoints fail closed with 503 when disabled
+        # or 401 when enabled without a valid signature/secret, never 200.
+        if path.startswith("/webhooks/"):
+            if status_code not in {401, 503}:
+                unguarded.append(f"{method} {path} -> {status_code}")
+        elif status_code != 401:
             unguarded.append(f"{method} {path} -> {status_code}")
 
     assert not unguarded, "Endpoints reachable without authentication: " + ", ".join(unguarded)
