@@ -48,6 +48,8 @@ def run_extraction_job(
         raise ValueError(f"Extraction job not found: {job_id}")
 
     ingestion = db.query(models.Ingestion).filter(models.Ingestion.id == job.ingestion_id).one()
+    if ingestion.tombstoned_at is not None or job.status == "cancelled":
+        return job
     parts = (
         db.query(models.IngestionPart)
         .filter(models.IngestionPart.ingestion_id == ingestion.id)
@@ -117,6 +119,23 @@ def run_extraction_job(
             allow_baseline_items=type(extractor) is MockExtractor,
         )
 
+        ingestion = (
+            db.query(models.Ingestion)
+            .filter(models.Ingestion.id == job.ingestion_id)
+            .populate_existing()
+            .with_for_update()
+            .one()
+        )
+        job = (
+            db.query(models.ExtractionJob)
+            .filter(models.ExtractionJob.id == job_id)
+            .populate_existing()
+            .one()
+        )
+        if ingestion.tombstoned_at is not None or job.status == "cancelled":
+            db.rollback()
+            return job
+
         raw_bucket, raw_key = storage.save_raw_output(
             account_id=job.account_id,
             ingestion_id=ingestion.id,
@@ -175,6 +194,9 @@ def run_extraction_job(
             .one()
         )
         ingestion = db.query(models.Ingestion).filter(models.Ingestion.id == job.ingestion_id).one()
+        if ingestion.tombstoned_at is not None or job.status == "cancelled":
+            db.refresh(job)
+            return job
         finished_at = datetime.now(UTC)
         attempt.status = "failed"
         failure_code = (

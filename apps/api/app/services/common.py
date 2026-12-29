@@ -35,7 +35,12 @@ def require_profile(db: Session, *, account_id: str, profile_id: str) -> models.
 def require_record(db: Session, *, account_id: str, record_id: str) -> models.MedicalRecord:
     record = (
         db.query(models.MedicalRecord)
-        .filter(models.MedicalRecord.id == record_id, models.MedicalRecord.account_id == account_id)
+        .join(models.Ingestion, models.Ingestion.id == models.MedicalRecord.ingestion_id)
+        .filter(
+            models.MedicalRecord.id == record_id,
+            models.MedicalRecord.account_id == account_id,
+            models.Ingestion.tombstoned_at.is_(None),
+        )
         .one_or_none()
     )
     if record is None:
@@ -46,7 +51,11 @@ def require_record(db: Session, *, account_id: str, record_id: str) -> models.Me
 def require_ingestion(db: Session, *, account_id: str, ingestion_id: str) -> models.Ingestion:
     ingestion = (
         db.query(models.Ingestion)
-        .filter(models.Ingestion.id == ingestion_id, models.Ingestion.account_id == account_id)
+        .filter(
+            models.Ingestion.id == ingestion_id,
+            models.Ingestion.account_id == account_id,
+            models.Ingestion.tombstoned_at.is_(None),
+        )
         .one_or_none()
     )
     if ingestion is None:

@@ -60,7 +60,7 @@ export function submitRecordReview(
     `/records/${encodeURIComponent(recordId)}/review`,
     {
       method: "PATCH",
-      body: JSON.stringify({ decisions }),
+      body: { decisions },
     },
   );
 }
@@ -73,7 +73,7 @@ export function updateObservation(
     `/observations/${encodeURIComponent(observationId)}`,
     {
       method: "PATCH",
-      body: JSON.stringify(payload),
+      body: payload,
     },
   );
 }

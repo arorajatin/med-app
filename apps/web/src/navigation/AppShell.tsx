@@ -7,6 +7,7 @@ import {
 } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { Wordmark } from "../components/BrandMark";
+import { DriveTab } from "../drive/DriveTab";
 import { FeedTab } from "../feed/FeedTab";
 import { UploadTab } from "../upload/UploadTab";
 
@@ -37,15 +38,11 @@ const SECTIONS: Record<Tab, { title: string; lead: string }> = {
   },
 };
 
-/** Areas whose milestones are still ahead of the Feed release. */
-const COMING: Record<"Chat" | "Drive", { headline: string; body: string }> = {
+/** Areas whose milestones are still ahead of the Drive release. */
+const COMING: Record<"Chat", { headline: string; body: string }> = {
   Chat: {
     headline: "Ask about one person’s records",
     body: "Pick a family member and ask in plain words. Answers will cite the report they came from, and never mix one person’s history into another’s.",
-  },
-  Drive: {
-    headline: "Every report, filed by person",
-    body: "A calm shelf of everything you have kept, grouped by family member and by the kind of report it is.",
   },
 };
 
@@ -187,6 +184,13 @@ export function AppShell({
                     uploadedId={uploadedId}
                   />
                 ) : null
+              ) : tab === "Drive" ? (
+                active === tab ? (
+                  <DriveTab
+                    onOpenUpload={openUpload}
+                    onUnauthenticated={onUnauthenticated}
+                  />
+                ) : null
               ) : tab === "Profile" ? (
                 active === tab ? (
                   profile
@@ -206,7 +210,7 @@ function Placeholder({
   tab,
   onOpenUpload,
 }: {
-  tab: "Chat" | "Drive";
+  tab: "Chat";
   onOpenUpload: () => void;
 }) {
   const copy = COMING[tab];

@@ -126,6 +126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Drive */
+        get: operations["get_drive_drive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/extraction/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -245,6 +262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ingestions/{ingestion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Report Ingestion */
+        delete: operations["delete_report_ingestion_ingestions__ingestion_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingestions/{ingestion_id}/assignment/{profile_id}": {
         parameters: {
             query?: never;
@@ -277,6 +311,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/ingestions/{ingestion_id}/parts/{part_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Ingestion Part */
+        get: operations["download_ingestion_part_ingestions__ingestion_id__parts__part_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingestions/{ingestion_id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Ingestion Rename */
+        patch: operations["patch_ingestion_rename_ingestions__ingestion_id__rename_patch"];
         trace?: never;
     };
     "/observations/{observation_id}": {
@@ -713,6 +781,58 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** DriveGroupRead */
+        DriveGroupRead: {
+            /** Items */
+            items: components["schemas"]["DriveItemRead"][];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** DriveItemRead */
+        DriveItemRead: {
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+            /** Display Filename */
+            display_filename: string;
+            /** Ingestion Id */
+            ingestion_id: string;
+            /** Issuer Name */
+            issuer_name: string | null;
+            profile: components["schemas"]["ProfileRead"];
+            /** Record Id */
+            record_id: string;
+            /** Record Type */
+            record_type: string | null;
+            /** Report Date */
+            report_date: string | null;
+            /**
+             * Source Channel
+             * @enum {string}
+             */
+            source_channel: "direct_file" | "camera";
+            /**
+             * Source Label
+             * @enum {string}
+             */
+            source_label: "File upload" | "Camera capture";
+        };
+        /** DriveRead */
+        DriveRead: {
+            /**
+             * Group By
+             * @enum {string}
+             */
+            group_by: "month" | "condition";
+            /** Groups */
+            groups: components["schemas"]["DriveGroupRead"][];
+            /** Profile Id */
+            profile_id: string | null;
+        };
         /** ExtractionAttemptRead */
         ExtractionAttemptRead: {
             /** Attempt Number */
@@ -782,6 +902,8 @@ export interface components {
             metadata_candidates: components["schemas"]["DocumentMetadataCandidateRead"][];
             /** Observations */
             observations: components["schemas"]["MetricObservationRead"][];
+            /** Parts */
+            parts?: components["schemas"]["IngestionPartRead"][];
             /** Patient Evidence */
             patient_evidence: components["schemas"]["PatientEvidenceRead"][];
             record: components["schemas"]["MedicalRecordRead"] | null;
@@ -1243,6 +1365,23 @@ export interface components {
             /** Decisions */
             decisions: components["schemas"]["ReviewCandidateDecision"][];
         };
+        /** ReportDeleteRead */
+        ReportDeleteRead: {
+            /** Ingestion Id */
+            ingestion_id: string;
+            /** Purged Objects */
+            purged_objects: number;
+            /**
+             * Tombstoned At
+             * Format: date-time
+             */
+            tombstoned_at: string;
+        };
+        /** ReportRenameRequest */
+        ReportRenameRequest: {
+            /** Display Filename */
+            display_filename: string;
+        };
         /** ReviewCandidateDecision */
         ReviewCandidateDecision: {
             /**
@@ -1519,6 +1658,38 @@ export interface operations {
             };
         };
     };
+    get_drive_drive_get: {
+        parameters: {
+            query?: {
+                group_by?: "month" | "condition";
+                profile_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_extraction_job_extraction_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -1734,6 +1905,37 @@ export interface operations {
             };
         };
     };
+    delete_report_ingestion_ingestions__ingestion_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ingestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDeleteRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     assign_ingestion_ingestions__ingestion_id__assignment__profile_id__post: {
         parameters: {
             query?: never;
@@ -1784,6 +1986,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_ingestion_part_ingestions__ingestion_id__parts__part_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ingestion_id: string;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_ingestion_rename_ingestions__ingestion_id__rename_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ingestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionRead"];
                 };
             };
             /** @description Validation Error */

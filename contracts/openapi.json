@@ -473,6 +473,157 @@
         "title": "DocumentMetadataCandidateRead",
         "type": "object"
       },
+      "DriveGroupRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DriveItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "items"
+        ],
+        "title": "DriveGroupRead",
+        "type": "object"
+      },
+      "DriveItemRead": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "display_filename": {
+            "title": "Display Filename",
+            "type": "string"
+          },
+          "ingestion_id": {
+            "title": "Ingestion Id",
+            "type": "string"
+          },
+          "issuer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer Name"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRead"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "record_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Type"
+          },
+          "report_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Date"
+          },
+          "source_channel": {
+            "enum": [
+              "direct_file",
+              "camera"
+            ],
+            "title": "Source Channel",
+            "type": "string"
+          },
+          "source_label": {
+            "enum": [
+              "File upload",
+              "Camera capture"
+            ],
+            "title": "Source Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingestion_id",
+          "record_id",
+          "profile",
+          "display_filename",
+          "source_channel",
+          "source_label",
+          "completed_at",
+          "report_date",
+          "record_type",
+          "issuer_name"
+        ],
+        "title": "DriveItemRead",
+        "type": "object"
+      },
+      "DriveRead": {
+        "properties": {
+          "group_by": {
+            "enum": [
+              "month",
+              "condition"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DriveGroupRead"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          }
+        },
+        "required": [
+          "group_by",
+          "profile_id",
+          "groups"
+        ],
+        "title": "DriveRead",
+        "type": "object"
+      },
       "ExtractionAttemptRead": {
         "properties": {
           "attempt_number": {
@@ -703,6 +854,13 @@
               "$ref": "#/components/schemas/MetricObservationRead"
             },
             "title": "Observations",
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/IngestionPartRead"
+            },
+            "title": "Parts",
             "type": "array"
           },
           "patient_evidence": {
@@ -2254,6 +2412,46 @@
         "title": "RecordReviewRequest",
         "type": "object"
       },
+      "ReportDeleteRead": {
+        "properties": {
+          "ingestion_id": {
+            "title": "Ingestion Id",
+            "type": "string"
+          },
+          "purged_objects": {
+            "title": "Purged Objects",
+            "type": "integer"
+          },
+          "tombstoned_at": {
+            "format": "date-time",
+            "title": "Tombstoned At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingestion_id",
+          "tombstoned_at",
+          "purged_objects"
+        ],
+        "title": "ReportDeleteRead",
+        "type": "object"
+      },
+      "ReportRenameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_filename": {
+            "maxLength": 260,
+            "minLength": 1,
+            "title": "Display Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_filename"
+        ],
+        "title": "ReportRenameRequest",
+        "type": "object"
+      },
       "ReviewCandidateDecision": {
         "properties": {
           "action": {
@@ -2729,6 +2927,68 @@
         "summary": "Create Appointment Review"
       }
     },
+    "/drive": {
+      "get": {
+        "operationId": "get_drive_drive_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "month",
+                "condition"
+              ],
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Drive"
+      }
+    },
     "/extraction/jobs/{job_id}": {
       "get": {
         "operationId": "get_extraction_job_extraction_jobs__job_id__get",
@@ -3035,6 +3295,45 @@
         "summary": "Upload Direct File"
       }
     },
+    "/ingestions/{ingestion_id}": {
+      "delete": {
+        "operationId": "delete_report_ingestion_ingestions__ingestion_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingestion_id",
+            "required": true,
+            "schema": {
+              "title": "Ingestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDeleteRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Report Ingestion"
+      }
+    },
     "/ingestions/{ingestion_id}/assignment/{profile_id}": {
       "post": {
         "operationId": "assign_ingestion_ingestions__ingestion_id__assignment__profile_id__post",
@@ -3120,6 +3419,101 @@
           }
         },
         "summary": "Get Ingestion Extraction"
+      }
+    },
+    "/ingestions/{ingestion_id}/parts/{part_id}/download": {
+      "get": {
+        "operationId": "download_ingestion_part_ingestions__ingestion_id__parts__part_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingestion_id",
+            "required": true,
+            "schema": {
+              "title": "Ingestion Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Ingestion Part"
+      }
+    },
+    "/ingestions/{ingestion_id}/rename": {
+      "patch": {
+        "operationId": "patch_ingestion_rename_ingestions__ingestion_id__rename_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingestion_id",
+            "required": true,
+            "schema": {
+              "title": "Ingestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Ingestion Rename"
       }
     },
     "/observations/{observation_id}": {

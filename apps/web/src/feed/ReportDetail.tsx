@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import {
+  deleteReport,
+  downloadReportPart,
+  renameReport,
+} from "../api/drive";
+import {
   assignReport,
   getReport,
   retryReport,
@@ -21,10 +26,12 @@ import { assignedTo, reportDate, ReportState } from "./ReportState";
 
 export function ReportDetail({
   item,
+  backLabel = "← Back to Feed",
   onBack,
   onUnauthenticated,
 }: {
   item: FeedItem;
+  backLabel?: string;
   onBack: () => void;
   onUnauthenticated: () => void;
 }) {
@@ -36,6 +43,9 @@ export function ReportDetail({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
   const mutation = useRef(false);
@@ -154,6 +164,63 @@ export function ReportDetail({
     }
   }
 
+  async function handleRename(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = renameDraft.trim();
+    if (!trimmed) {
+      setActionError("Enter a report name before saving.");
+      return;
+    }
+    const ok = await save(
+      () => renameReport(item.id, trimmed),
+      "Report renamed.",
+      { focusHeading: true },
+    );
+    if (ok) setRenaming(false);
+  }
+
+  async function handleDownload(partId: string, filename: string) {
+    setActionError(null);
+    try {
+      await downloadReportPart(item.id, partId, filename);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401)
+        onUnauthenticated();
+      else
+        setActionError(
+          cause instanceof ApiError
+            ? cause.message
+            : "Could not download this report.",
+        );
+    }
+  }
+
+  async function handleDelete() {
+    if (mutation.current) return;
+    mutation.current = true;
+    version.current += 1;
+    setSaving(true);
+    setActionError(null);
+    try {
+      await deleteReport(item.id);
+      if (mounted.current) onBack();
+    } catch (cause) {
+      if (!mounted.current) return;
+      if (cause instanceof ApiError && cause.status === 401)
+        onUnauthenticated();
+      else
+        setActionError(
+          cause instanceof ApiError
+            ? cause.message
+            : "Could not delete this report. Try again.",
+        );
+    } finally {
+      version.current += 1;
+      mutation.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
   const ingestion = data?.ingestion;
   const assigned = profiles.find(
     (profile) => profile.id === ingestion?.resolved_profile_id,
@@ -174,18 +241,150 @@ export function ReportDetail({
         type="button"
         onClick={onBack}
       >
-        ← Back to Feed
+        {backLabel}
       </button>
       <div className="panel">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="text-2xl [overflow-wrap:anywhere]"
-        >
-          {data?.record?.display_filename ??
-            ingestion?.display_filename ??
-            item.display_filename}
-        </h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="text-2xl [overflow-wrap:anywhere]"
+          >
+            {data?.record?.display_filename ??
+              ingestion?.display_filename ??
+              item.display_filename}
+          </h2>
+          {data && ingestion ? (
+            <div className="flex flex-wrap gap-2">
+              {!renaming ? (
+                <button
+                  className="button button--quiet"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setConfirmingDelete(false);
+                    setRenameDraft(
+                      data.record?.display_filename ??
+                        ingestion.display_filename ??
+                        item.display_filename,
+                    );
+                    setRenaming(true);
+                  }}
+                >
+                  Rename
+                </button>
+              ) : null}
+              {data.parts && data.parts.length === 1 && data.parts[0] ? (
+                <button
+                  className="button button--quiet"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    const part = data.parts?.[0];
+                    if (part) void handleDownload(part.id, part.original_filename);
+                  }}
+                >
+                  Download
+                </button>
+              ) : null}
+              {!confirmingDelete ? (
+                <button
+                  className="button button--quiet"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setRenaming(false);
+                    setConfirmingDelete(true);
+                  }}
+                >
+                  Delete
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {renaming ? (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => void handleRename(event)}
+          >
+            <label className="sr-only" htmlFor="report-rename-input">
+              New report name
+            </label>
+            <input
+              id="report-rename-input"
+              className="input max-w-sm"
+              type="text"
+              value={renameDraft}
+              disabled={saving}
+              required
+              maxLength={260}
+              onChange={(event) => setRenameDraft(event.target.value)}
+            />
+            <button className="button" type="submit" disabled={saving}>
+              Save name
+            </button>
+            <button
+              className="button button--quiet"
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setRenaming(false);
+                heading.current?.focus();
+              }}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : null}
+        {confirmingDelete ? (
+          <div
+            role="alertdialog"
+            aria-label="Confirm report deletion"
+            className="bg-surface-sunk flex flex-col gap-3 rounded-xl p-4 text-sm"
+          >
+            <p className="font-medium">
+              Delete this report permanently? Its private files, measurements,
+              and report-derived memory facts will be removed immediately.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="button"
+                type="button"
+                disabled={saving}
+                onClick={() => void handleDelete()}
+              >
+                {saving ? "Deleting…" : "Confirm delete"}
+              </button>
+              <button
+                className="button button--quiet"
+                type="button"
+                disabled={saving}
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {data?.parts && data.parts.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="muted">Download pages:</span>
+            {data.parts.map((part, index) => (
+              <button
+                key={part.id}
+                className="button button--quiet"
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  void handleDownload(part.id, part.original_filename)
+                }
+              >
+                Page {index + 1}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <ErrorBanner message={error} />
         <ErrorBanner message={actionError} />
         {error ? (

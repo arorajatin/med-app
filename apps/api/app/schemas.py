@@ -223,6 +223,43 @@ class FeedRead(BaseModel):
     next_cursor: str | None
 
 
+class DriveItemRead(BaseModel):
+    ingestion_id: str
+    record_id: str
+    profile: ProfileRead
+    display_filename: str
+    source_channel: Literal["direct_file", "camera"]
+    source_label: Literal["File upload", "Camera capture"]
+    completed_at: datetime
+    report_date: date | None
+    record_type: str | None
+    issuer_name: str | None
+
+
+class DriveGroupRead(BaseModel):
+    key: str
+    label: str
+    items: list[DriveItemRead]
+
+
+class DriveRead(BaseModel):
+    group_by: Literal["month", "condition"]
+    profile_id: str | None
+    groups: list[DriveGroupRead]
+
+
+class ReportRenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_filename: str = Field(min_length=1, max_length=260)
+
+
+class ReportDeleteRead(BaseModel):
+    ingestion_id: str
+    tombstoned_at: datetime
+    purged_objects: int
+
+
 class ExtractionAttemptRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -402,6 +439,7 @@ class IngestionAssignmentRead(BaseModel):
 
 class ExtractionRead(BaseModel):
     ingestion: IngestionRead
+    parts: list[IngestionPartRead] = Field(default_factory=list)
     record: MedicalRecordRead | None
     jobs: list[ExtractionJobRead]
     attempts: list[ExtractionAttemptRead]

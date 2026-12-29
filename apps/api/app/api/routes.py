@@ -10,6 +10,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
     status,
 )
@@ -37,9 +38,11 @@ from app.schemas import (
     AttestedMemoryUpdate,
     ChecklistItemRead,
     CurrentUser,
+    DriveRead,
     ExtractionJobRead,
     ExtractionRead,
     FeedRead,
+    IngestionRead,
     IngestionUploadResult,
     MedicalRecordRead,
     MemoryCandidateRead,
@@ -56,6 +59,8 @@ from app.schemas import (
     ProfileObservationsRead,
     ProfileRead,
     RecordReviewRequest,
+    ReportDeleteRead,
+    ReportRenameRequest,
     SelfProfileUpdate,
 )
 from app.services.accounts import AccountContext, resolve_account_context
@@ -65,6 +70,13 @@ from app.services.common import (
     require_ingestion,
     require_profile,
     require_record,
+)
+from app.services.drive import (
+    DriveGroupBy,
+    delete_ingestion,
+    get_download_part,
+    list_drive,
+    rename_ingestion,
 )
 from app.services.extraction import create_extraction_job, retry_extraction_job, run_extraction_job
 from app.services.feed import FeedOrder, list_feed
@@ -433,6 +445,89 @@ def get_feed(
     )
 
 
+@router.get("/drive", response_model=DriveRead)
+def get_drive(
+    request: Request,
+    group_by: DriveGroupBy = "month",
+    profile_id: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> DriveRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    if set(request.query_params) - {"group_by", "profile_id"}:
+        raise HTTPException(
+            422, "Drive accepts only family view and organization grouping parameters."
+        )
+    return list_drive(db, account_id=account_id, group_by=group_by, profile_id=profile_id)
+
+
+@router.patch("/ingestions/{ingestion_id}/rename", response_model=IngestionRead)
+def patch_ingestion_rename(
+    ingestion_id: str,
+    payload: ReportRenameRequest,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> models.Ingestion:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return rename_ingestion(
+        db,
+        account_id=account_id,
+        ingestion_id=ingestion_id,
+        display_filename=payload.display_filename,
+    )
+
+
+@router.get("/ingestions/{ingestion_id}/parts/{part_id}/download")
+def download_ingestion_part(
+    ingestion_id: str,
+    part_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    storage: LocalPrivateStorage = Depends(get_storage),
+) -> Response:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    part, content = get_download_part(
+        db,
+        account_id=account_id,
+        ingestion_id=ingestion_id,
+        part_id=part_id,
+        storage=storage,
+    )
+    safe_name = "".join(
+        ch if 32 <= ord(ch) < 127 and ch not in {'"', "\\", ";"} else "_"
+        for ch in part.original_filename
+    ).strip() or "report"
+    return Response(
+        content=content,
+        media_type=part.detected_mime_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/ingestions/{ingestion_id}", response_model=ReportDeleteRead)
+def delete_report_ingestion(
+    ingestion_id: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    storage: LocalPrivateStorage = Depends(get_storage),
+) -> ReportDeleteRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return delete_ingestion(
+        db,
+        account_id=account_id,
+        ingestion_id=ingestion_id,
+        storage=storage,
+    )
+
+
 @router.post("/ingestions/{ingestion_id}/assignment/{profile_id}", response_model=MedicalRecordRead)
 def assign_ingestion(
     ingestion_id: str,
@@ -543,7 +638,12 @@ def get_extraction_job(
     account_id = _account_context(db, user=user, settings=settings).account.id
     job = (
         db.query(models.ExtractionJob)
-        .filter(models.ExtractionJob.id == job_id, models.ExtractionJob.account_id == account_id)
+        .join(models.Ingestion, models.Ingestion.id == models.ExtractionJob.ingestion_id)
+        .filter(
+            models.ExtractionJob.id == job_id,
+            models.ExtractionJob.account_id == account_id,
+            models.Ingestion.tombstoned_at.is_(None),
+        )
         .one_or_none()
     )
     if job is None:
@@ -1040,9 +1140,16 @@ def _extraction_read(db: Session, *, ingestion: models.Ingestion) -> ExtractionR
         )
         for candidate in memory_candidates
     ]
+    parts = (
+        db.query(models.IngestionPart)
+        .filter(models.IngestionPart.ingestion_id == ingestion.id)
+        .order_by(models.IngestionPart.ordinal.asc())
+        .all()
+    )
     return ExtractionRead.model_validate(
         {
             "ingestion": ingestion,
+            "parts": parts,
             "record": record,
             "jobs": jobs,
             "attempts": attempts,

@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "PATCH";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
 }
 
@@ -63,6 +63,25 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+export async function downloadBlob(path: string): Promise<Blob> {
+  const token = await provideAccessToken();
+  if (token === null) {
+    throw new ApiError(401, "Your session has ended. Sign in again.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError(0, "Could not reach the server. Check your connection and try again.");
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await readErrorMessage(response));
+  }
+  return response.blob();
 }
 
 /** FastAPI sends a string detail, or a list of field errors for a 422. */

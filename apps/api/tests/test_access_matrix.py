@@ -31,6 +31,7 @@ UPLOAD_ROUTES = {
 }
 
 ACCOUNT_SCOPED_ROUTES = {
+    ("GET", "/drive"),
     ("GET", "/feed"),
     ("GET", "/account"),
     ("GET", "/account/onboarding"),
@@ -67,6 +68,7 @@ def owner_world(client: TestClient) -> dict[str, str]:
     )
     assert upload.status_code == 201, upload.text
     ingestion = upload.json()["ingestion"]
+    part = upload.json()["parts"][0]
     job = upload.json()["extraction_job"]
     record = client.post(
         f"/ingestions/{ingestion['id']}/assignment/{profile['id']}",
@@ -88,6 +90,7 @@ def owner_world(client: TestClient) -> dict[str, str]:
     return {
         "profile_id": profile["id"],
         "ingestion_id": ingestion["id"],
+        "part_id": part["id"],
         "job_id": job["id"],
         "record_id": record["id"],
         "observation_id": observation_id,
@@ -180,6 +183,24 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             "GET",
             "/ingestions/{ingestion_id}/extraction",
             f"/ingestions/{world['ingestion_id']}/extraction",
+            None,
+        ),
+        (
+            "PATCH",
+            "/ingestions/{ingestion_id}/rename",
+            f"/ingestions/{world['ingestion_id']}/rename",
+            {"display_filename": "Renamed Report"},
+        ),
+        (
+            "GET",
+            "/ingestions/{ingestion_id}/parts/{part_id}/download",
+            f"/ingestions/{world['ingestion_id']}/parts/{world['part_id']}/download",
+            None,
+        ),
+        (
+            "DELETE",
+            "/ingestions/{ingestion_id}",
+            f"/ingestions/{world['ingestion_id']}",
             None,
         ),
         (
@@ -342,6 +363,7 @@ def test_account_scoped_routes_return_only_the_callers_own_data(client, owner_wo
     owner_account = client.get("/account", headers=auth(OWNER)).json()
     intruder_account = client.get("/account", headers=auth(INTRUDER)).json()
     assert owner_account["id"] != intruder_account["id"]
+    assert client.get("/drive", headers=auth(INTRUDER)).json()["groups"] == []
 
     # Renaming the intruder's own `self` profile leaves the owner's profile alone.
     client.put(

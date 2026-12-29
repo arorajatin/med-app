@@ -668,6 +668,11 @@ describe("Feed", () => {
   it("returns to a fresh Upload form after handing off to Feed", async () => {
     mockApi({
       "GET /profiles": [SELF_PROFILE],
+      "GET /drive?group_by=month": {
+        group_by: "month",
+        profile_id: null,
+        groups: [],
+      },
       "GET /feed?order=upload_date&limit=20&profile_id=profile_1": {
         items: [], next_cursor: null,
       },
@@ -685,6 +690,11 @@ describe("Feed", () => {
   it("stays on the current tab when an upload finishes in the background", async () => {
     mockApi({
       "GET /profiles": [SELF_PROFILE],
+      "GET /drive?group_by=month": {
+        group_by: "month",
+        profile_id: null,
+        groups: [],
+      },
       "GET /feed?order=upload_date&limit=20&profile_id=profile_1": {
         items: [], next_cursor: null,
       },
