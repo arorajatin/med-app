@@ -313,7 +313,7 @@ export function ChatTab({
   }
 
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex flex-col gap-5" aria-label="Ask MediTrail">
       <div className="panel flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="field">

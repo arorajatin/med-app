@@ -47,6 +47,8 @@ export function ReportDetail({
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const mutation = useRef(false);
   const version = useRef(0);
@@ -58,6 +60,14 @@ export function ReportDetail({
       mounted.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (renaming) renameInputRef.current?.focus();
+  }, [renaming]);
+
+  useEffect(() => {
+    if (confirmingDelete) deleteCancelRef.current?.focus();
+  }, [confirmingDelete]);
 
   useEffect(() => {
     let cancelled = false;
@@ -307,11 +317,18 @@ export function ReportDetail({
           <form
             className="flex flex-wrap items-center gap-2"
             onSubmit={(event) => void handleRename(event)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setRenaming(false);
+                heading.current?.focus();
+              }
+            }}
           >
             <label className="sr-only" htmlFor="report-rename-input">
               New report name
             </label>
             <input
+              ref={renameInputRef}
               id="report-rename-input"
               className="input max-w-sm"
               type="text"
@@ -341,9 +358,16 @@ export function ReportDetail({
           <div
             role="alertdialog"
             aria-label="Confirm report deletion"
+            aria-describedby="delete-report-confirm-desc"
             className="bg-surface-sunk flex flex-col gap-3 rounded-xl p-4 text-sm"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setConfirmingDelete(false);
+                heading.current?.focus();
+              }
+            }}
           >
-            <p className="font-medium">
+            <p id="delete-report-confirm-desc" className="font-medium">
               Delete this report permanently? Its private files, measurements,
               and report-derived memory facts will be removed immediately.
             </p>
@@ -357,10 +381,14 @@ export function ReportDetail({
                 {saving ? "Deleting…" : "Confirm delete"}
               </button>
               <button
+                ref={deleteCancelRef}
                 className="button button--quiet"
                 type="button"
                 disabled={saving}
-                onClick={() => setConfirmingDelete(false)}
+                onClick={() => {
+                  setConfirmingDelete(false);
+                  heading.current?.focus();
+                }}
               >
                 Cancel
               </button>

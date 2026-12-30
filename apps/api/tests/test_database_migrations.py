@@ -260,3 +260,183 @@ def test_normalize_database_url_names_the_declared_postgres_driver(configured, e
     """A hosted provider's URL must reach psycopg 3 rather than an absent psycopg2."""
 
     assert normalize_database_url(configured) == expected
+
+
+def test_bootstrap_check_tombstone_cleanup_downgrade_and_reupgrade(tmp_path, monkeypatch):
+    """Task 7.5: fresh bootstrap -> upgrade head -> alembic check -> data + tombstone cleanup -> downgrade base -> re-upgrade head."""
+    from datetime import timedelta
+
+    from app.services.queue_worker import purge_expired_queue_records
+    from app.services.retention import (
+        create_deletion_cleanup_job,
+        process_deletion_cleanup_jobs,
+        purge_expired_failure_envelopes,
+        record_safe_failure_envelope,
+    )
+    from app.storage import build_storage
+
+    url = database_url(tmp_path / "lifecycle.db")
+    storage_dir = tmp_path / "storage"
+    storage_dir.mkdir()
+    config = migration_config(url)
+
+    try:
+        # 1. Fresh DB bootstrap & upgrade to head
+        command.upgrade(config, "head")
+        assert current_revisions(url) == {"20260721_0001"}
+
+        # 2. Verify alembic check reports no schema drift against ORM metadata
+        command.check(config)
+
+        # 3. Boot API at head, create two private reports, delete one, verify survivor intact
+        monkeypatch.setenv("ENVIRONMENT", "local")
+        monkeypatch.setenv("DEV_AUTH_ENABLED", "true")
+        monkeypatch.setenv("EXTRACTION_RUN_INLINE", "true")
+        monkeypatch.setenv("DATABASE_URL", url)
+        monkeypatch.setenv("LOCAL_STORAGE_ROOT", str(storage_dir))
+        get_settings.cache_clear()
+
+        from document_fixtures import pdf_bytes
+
+        with TestClient(create_app()) as client:
+            headers = {"Authorization": "Bearer lifecycle-user"}
+            prof = client.post(
+                "/profiles",
+                headers=headers,
+                json={"display_name": "Asha Rao", "relationship": "self"},
+            )
+            assert prof.status_code == 201, prof.text
+            profile_id = prof.json()["id"]
+
+            keep_upload = client.post(
+                "/ingestions/direct-file",
+                headers=headers,
+                files={
+                    "uploads": (
+                        "keep.pdf",
+                        pdf_bytes(b"Patient: Asha Rao\nHemoglobin 13.5 g/dL"),
+                        "application/pdf",
+                    )
+                },
+                data={"provisional_profile_id": profile_id},
+            )
+            assert keep_upload.status_code == 201, keep_upload.text
+            keep_ingestion_id = keep_upload.json()["ingestion"]["id"]
+
+            del_upload = client.post(
+                "/ingestions/direct-file",
+                headers=headers,
+                files={
+                    "uploads": (
+                        "delete.pdf",
+                        pdf_bytes(b"Patient: Asha Rao\nCreatinine 1.0 mg/dL"),
+                        "application/pdf",
+                    )
+                },
+                data={"provisional_profile_id": profile_id},
+            )
+            assert del_upload.status_code == 201, del_upload.text
+            del_ingestion_id = del_upload.json()["ingestion"]["id"]
+
+            # Confirm both private source files exist on disk before deletion
+            engine = create_engine(url)
+            try:
+                with Session(engine) as db:
+                    keep_part = (
+                        db.query(models.IngestionPart)
+                        .filter_by(ingestion_id=keep_ingestion_id)
+                        .one()
+                    )
+                    del_part = (
+                        db.query(models.IngestionPart)
+                        .filter_by(ingestion_id=del_ingestion_id)
+                        .one()
+                    )
+                    keep_object_path = storage_dir / keep_part.object_key
+                    del_object_path = storage_dir / del_part.object_key
+                    account_id = keep_part.account_id
+                    assert keep_object_path.exists()
+                    assert del_object_path.exists()
+            finally:
+                engine.dispose()
+
+            deleted = client.delete(f"/ingestions/{del_ingestion_id}", headers=headers)
+            assert deleted.status_code == 200, deleted.text
+
+            # Deleted report's file is removed while surviving report's file and audit stay intact
+            assert not del_object_path.exists()
+            assert keep_object_path.exists()
+            keep_ext = client.get(f"/ingestions/{keep_ingestion_id}/extraction", headers=headers)
+            assert keep_ext.status_code == 200, keep_ext.text
+            assert len(keep_ext.json()["attempts"]) >= 1
+
+        # Seed a pending cleanup job, an expired failure envelope, and an expired tombstone
+        # so every scheduled retention sweep exercises a real deletion (>= 1).
+        engine = create_engine(url)
+        try:
+            with Session(engine) as db:
+                create_deletion_cleanup_job(
+                    db,
+                    account_id=account_id,
+                    ingestion_id=del_ingestion_id,
+                    pending_object_keys=[],
+                )
+                record_safe_failure_envelope(
+                    db,
+                    account_id=account_id,
+                    stage="extraction",
+                    failure_code="extraction_failed",
+                    ingestion_id=del_ingestion_id,
+                    source_channel="direct_file",
+                    commit=False,
+                )
+                if (
+                    db.query(models.ExtractionJobTombstone)
+                    .filter_by(ingestion_id=del_ingestion_id)
+                    .first()
+                    is None
+                ):
+                    db.add(
+                        models.ExtractionJobTombstone(
+                            id="tombstone-lifecycle-1",
+                            account_id=account_id,
+                            ingestion_id=del_ingestion_id,
+                            reason="report_deleted",
+                            created_at=models.utcnow(),
+                            expires_at=models.utcnow() + timedelta(days=90),
+                        )
+                    )
+                db.commit()
+
+                completed = process_deletion_cleanup_jobs(db, storage=build_storage(get_settings()))
+                assert completed >= 1
+
+                future_35d = models.utcnow() + timedelta(days=35)
+                purged_envelopes = purge_expired_failure_envelopes(db, now=future_35d)
+                assert purged_envelopes >= 1
+
+                future_95d = models.utcnow() + timedelta(days=95)
+                purged_queue = purge_expired_queue_records(db, now=future_95d)
+                assert purged_queue["tombstones"] >= 1
+
+                # Surviving report's private file and audit rows are still intact
+                assert keep_object_path.exists()
+                assert db.query(models.Ingestion).filter_by(id=keep_ingestion_id).one() is not None
+        finally:
+            engine.dispose()
+
+        # 4. Downgrade to base and verify all application tables are dropped
+        command.downgrade(config, "base")
+        engine = create_engine(url)
+        try:
+            assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+        finally:
+            engine.dispose()
+        assert current_revisions(url) == set()
+
+        # 5. Re-upgrade to head and confirm clean schema match
+        command.upgrade(config, "head")
+        assert current_revisions(url) == {"20260721_0001"}
+        assert_schema_matches_metadata(url)
+    finally:
+        get_settings.cache_clear()

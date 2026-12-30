@@ -151,7 +151,7 @@ export function OnboardingWizard({ email, onSignOut, onUnauthenticated }: Onboar
   if (loading) {
     return (
       <SetUpFrame email={email} onSignOut={onSignOut}>
-        <p className="muted">Loading your onboarding progress…</p>
+        <p role="status" className="muted">Loading your onboarding progress…</p>
       </SetUpFrame>
     );
   }

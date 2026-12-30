@@ -478,7 +478,7 @@ export function FamilySpace({ onUnauthenticated }: FamilySpaceProps) {
         </div>
         <ErrorBanner message={error} />
         {profiles === null ? (
-          <p className="muted">Loading your family profiles…</p>
+          <p role="status" className="muted">Loading your family profiles…</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2" aria-label="Family profiles">
             {profiles.map((profile) => (

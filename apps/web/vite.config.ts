@@ -20,6 +20,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    exclude: ["node_modules/**", "e2e/**"],
     setupFiles: ["./src/test/setup.ts"],
     css: false,
     // Pin every build-time setting so a developer's local .env cannot change the

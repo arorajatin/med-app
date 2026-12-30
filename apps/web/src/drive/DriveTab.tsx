@@ -148,7 +148,7 @@ export function DriveTab({
   }
 
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex flex-col gap-5" aria-label="Family drive">
       <div className="panel flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="field">

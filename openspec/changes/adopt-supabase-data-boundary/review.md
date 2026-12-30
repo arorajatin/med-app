@@ -1,9 +1,9 @@
 # Review Checkpoint
 
-Status: Review fixes applied; ready for Gemini Neon High re-review (live cloud provisioning deferred)
-Updated: 2026-12-29
-Reviewer: Implementation subagent (addressed all Critical, Important, and Minor findings from Gemini Neon High review)
-Baseline commit: working tree (uncommitted)
+Status: Application implementation and code review complete (live cloud provisioning deferred per `ASSUMPTIONS.md`)
+Updated: 2026-12-30
+Reviewer: Gemini Neon High (all Critical, Important, and Minor findings resolved and verified)
+Baseline commit: 0276234
 
 ## Reviewed Scope
 
@@ -24,8 +24,7 @@ Baseline commit: working tree (uncommitted)
 
 ## Resume From
 
-- Pending re-review by Gemini Neon High on the uncommitted working tree.
-- Before enabling `SUPABASE_DATA_BOUNDARY_ENABLED=true` or `PRODUCTION_EXTRACTION_ENABLED=true` in a deployed environment, complete deferred live cloud tasks `1.1`, `3.2`, `4.4`, `4.5`, and the live disposable Supabase/AWS portion of `6.4` (details in `ASSUMPTIONS.md` and `infra/README.md`).
+- Before enabling `SUPABASE_DATA_BOUNDARY_ENABLED=true` or `PRODUCTION_EXTRACTION_ENABLED=true` in a deployed environment, complete deferred live cloud tasks `1.1`, `3.2`, `4.4`, and the live disposable Supabase/AWS portion of `6.4` (details in `ASSUMPTIONS.md` and `infra/README.md`). Task `4.5` is now implemented and checked off via `add-production-extraction-provider` (`2bf5f8a`).
 
 ## Tests Run
 
@@ -40,7 +39,7 @@ Baseline commit: working tree (uncommitted)
 ## Open Findings
 
 - Live Supabase (`ap-south-1`) and AWS (`ap-south-1`) provisioning and live disposable integration runs remain deferred because this local environment has no cloud admin credentials (tracked explicitly in `tasks.md` and `ASSUMPTIONS.md`).
-- Live Textract staging immediate cleanup and orphan reconciliation (`task 4.5`) remain coordinated with `add-production-extraction-provider`.
+- Task `4.5` (immediate idempotent Textract staging deletion and orphan reconciliation) is now implemented and verified in `add-production-extraction-provider` (`2bf5f8a`).
 
 ## Session History
 

@@ -28,7 +28,7 @@
 - [x] 4.2 Add Storage policies and tests that deny normal clients direct bucket listing, arbitrary key choice, create/replace/delete, or signing operations while preserving API-mediated web uploads. *(SQL policy in `infra/supabase/rls_and_storage.sql`; live Supabase Storage enforcement deferred to cloud provisioning.)*
 - [x] 4.3 Add safe source projections and redaction tests so Feed/detail APIs expose only route-stamped channel and approved metadata while credentials, authorization details, internal object keys, provider request identifiers, and raw extraction output never leak.
 - [ ] 4.4 Provision separate customer-KMS-encrypted Textract input/output, SNS, and SQS resources in AWS `ap-south-1`, with block-public-access, TLS, least-privilege policies, non-PHI queue payloads, and 24-hour S3 lifecycle backstops. *(Deferred: requires live AWS `ap-south-1` credentials; specification & lifecycle policy documented in `infra/aws/extraction_boundary.md`.)*
-- [ ] 4.5 Implement immediate idempotent Textract staging deletion after rejection or durable persistence, plus orphan reconciliation, alerts, and tests proving transient objects never become the durable report copy. *(Deferred to `add-production-extraction-provider` live Textract adapter implementation.)*
+- [x] 4.5 Implement immediate idempotent Textract staging deletion after rejection or durable persistence, plus orphan reconciliation, alerts, and tests proving transient objects never become the durable report copy. *(Implemented and verified in `add-production-extraction-provider`.)*
 
 ## 5. Deletion and Retention
 

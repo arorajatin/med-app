@@ -1,9 +1,9 @@
 # Review Checkpoint
 
-Status: Application implementation complete (pending code review and live AWS `ap-south-1` provisioning)
-Updated: 2026-12-29
-Reviewer: Pending Gemini Neon High review
-Baseline commit: working tree (uncommitted)
+Status: Application implementation and code review complete (live AWS `ap-south-1` provisioning deferred per `ASSUMPTIONS.md`)
+Updated: 2026-12-30
+Reviewer: Gemini Neon High (all Critical, Important, and Minor findings resolved and verified)
+Baseline commit: a27f0d2
 
 ## Reviewed Scope
 
@@ -21,7 +21,6 @@ Baseline commit: working tree (uncommitted)
 
 ## Resume From
 
-- Complete code review (task 4.10) on the uncommitted working tree.
 - Provision live AWS `ap-south-1` SQS/SNS/KMS/CloudWatch alarms (tasks 1.3 and 4.7) before enabling `EXTRACTION_QUEUE_BACKEND=sqs` and `PRODUCTION_EXTRACTION_ENABLED=true` in production.
 
 ## Tests Run
@@ -41,7 +40,7 @@ Baseline commit: working tree (uncommitted)
 
 - Addressed all Critical, Important, and Minor findings from Gemini Neon High review (live upload/retry/worker wiring, atomic conditional SQL lease/claim guards with `with_for_update()`, due-time `available_at` + `provider_message_id` outbox dispatch, stranded `textract_collecting` continuation reconciliation, PostgreSQL `FORCE RLS` `app_private` worker discovery/purge functions, unique-constraint race handling, `textract_submitting` pre-check & provider-error guard, manifest re-verification on claim, telemetry value validation, and 30-day `ExtractionCallbackEvent` purge).
 - Live AWS `ap-south-1` provisioning (tasks 1.3 and 4.7: real SQS dispatch/DLQ/callback queues, SNS topic, KMS policies, and CloudWatch alarms) is deferred to cloud account setup and recorded in `ASSUMPTIONS.md` and `infra/aws/queue_worker.md`.
-- Task 4.10 awaits final sign-off review.
+- Task 4.10 is complete for the local implementation and verification scope.
 
 ## Session History
 
