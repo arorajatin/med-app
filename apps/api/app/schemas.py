@@ -384,6 +384,68 @@ class ProfileObservationsRead(BaseModel):
     observations: list[MetricObservationRead]
 
 
+class TrendsMetricLeafRead(BaseModel):
+    metric_key: str
+    label: str
+    canonical_unit: str | None
+    latest_value: float | None
+    latest_unit: str | None
+    latest_flag: str | None
+    latest_observed_on: date | None
+    observation_count: int
+    has_abnormal: bool
+
+
+class TrendsBodySystemNodeRead(BaseModel):
+    key: str
+    label: str
+    metric_count: int
+    has_abnormal: bool
+    metrics: list[TrendsMetricLeafRead]
+
+
+class TrendsProfileNodeRead(BaseModel):
+    profile: ProfileRead
+    body_systems: list[TrendsBodySystemNodeRead]
+
+
+class TrendsTreeRead(BaseModel):
+    root_label: str = "My Family"
+    profiles: list[TrendsProfileNodeRead]
+
+
+class MetricTrendPointRead(BaseModel):
+    observation_id: str
+    record_id: str
+    ingestion_id: str
+    report_display_filename: str
+    observed_on: date | None
+    effective_date: date
+    canonical_value: float | None
+    canonical_unit: str | None
+    unit_normalized: bool
+    original_value: dict
+    original_unit: str | None
+    corrected_value: dict | None
+    corrected_unit: str | None
+    reference_range: dict | None
+    flag: str | None
+    quality_state: str
+    confidence: float
+    source_text_span: str | None
+    logical_page: int | None
+
+
+class MetricTrendSeriesRead(BaseModel):
+    profile: ProfileRead
+    body_system_key: str
+    body_system_label: str
+    metric_key: str
+    label: str
+    canonical_unit: str | None
+    points: list[MetricTrendPointRead]
+
+
 class MemoryCandidateRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

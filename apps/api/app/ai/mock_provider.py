@@ -67,7 +67,6 @@ class MockExtractor(Extractor):
     ) -> DocumentExtraction:
         del filename, mime_type
         text = file_bytes.decode("utf-8", errors="ignore")
-        searchable = text.casefold()
         metadata: list[DocumentMetadataDatum] = []
         observations: list[MetricObservationDatum] = []
         memory_candidates: list[MemoryCandidateDatum] = []
@@ -93,14 +92,32 @@ class MockExtractor(Extractor):
 
         document_type = "medical_record"
         document_type_span: str | None = None
-        if any(term in searchable for term in ("lab report", "cbc", "creatinine", "hemoglobin")):
+        lab_terms = (
+            "lab report",
+            "cbc",
+            "creatinine",
+            "hemoglobin",
+            "ldl",
+            "hdl",
+            "total cholesterol",
+            "triglycerides",
+            "sgpt",
+            "sgot",
+            "alt",
+            "ast",
+            "hba1c",
+            "tsh",
+        )
+        prescription_terms = ("prescription", "tablet", "capsule")
+        lab_match = self._first_present(text, lab_terms)
+        if lab_match is not None:
             document_type = "lab_report"
-            document_type_span = self._first_present(
-                text, ("lab report", "cbc", "creatinine", "hemoglobin")
-            )
-        elif any(term in searchable for term in ("prescription", "tablet", "capsule")):
-            document_type = "prescription"
-            document_type_span = self._first_present(text, ("prescription", "tablet", "capsule"))
+            document_type_span = lab_match
+        else:
+            prescription_match = self._first_present(text, prescription_terms)
+            if prescription_match is not None:
+                document_type = "prescription"
+                document_type_span = prescription_match
 
         if document_type_span is not None:
             metadata.append(
@@ -124,25 +141,46 @@ class MockExtractor(Extractor):
                 )
             )
 
-        for label, metric_identity, unit in (
-            ("creatinine", "creatinine", "mg/dL"),
-            ("hemoglobin", "hemoglobin", "g/dL"),
+        seen_metrics: set[str] = set()
+        for label, metric_identity, units in (
+            ("creatinine", "creatinine", ("mg/dL", "umol/L", "µmol/L", "μmol/L")),
+            ("hemoglobin", "hemoglobin", ("g/dL", "g/L")),
+            ("total cholesterol", "total_cholesterol", ("mg/dL", "mmol/L")),
+            ("ldl cholesterol", "ldl", ("mg/dL", "mmol/L")),
+            ("ldl", "ldl", ("mg/dL", "mmol/L")),
+            ("hdl cholesterol", "hdl", ("mg/dL", "mmol/L")),
+            ("hdl", "hdl", ("mg/dL", "mmol/L")),
+            ("triglycerides", "triglycerides", ("mg/dL", "mmol/L")),
+            ("sgpt", "alt", ("U/L", "IU/L")),
+            ("alt", "alt", ("U/L", "IU/L")),
+            ("sgot", "ast", ("U/L", "IU/L")),
+            ("ast", "ast", ("U/L", "IU/L")),
+            ("hba1c", "hba1c", ("%",)),
+            ("tsh", "tsh", ("uIU/mL", "µIU/mL", "μIU/mL", "mIU/L")),
         ):
+            if metric_identity in seen_metrics:
+                continue
             measurement = self._extract_number_after(text, label)
             if measurement is None:
                 continue
             value, source_span = measurement
             # A conventional unit is not evidence that this particular report used it.
+            unit_pattern = "|".join(re.escape(unit) for unit in units)
             unit_match = re.search(
-                re.escape(source_span) + r"\s*(" + re.escape(unit) + r")\b", text, re.IGNORECASE
+                re.escape(source_span) + rf"[ \t]*({unit_pattern})(?![A-Za-z0-9/])",
+                text,
+                re.IGNORECASE,
             )
             source_unit = unit_match.group(1) if unit_match else None
             if unit_match:
                 source_span = unit_match.group(0)
+            literal_label_match = re.match(re.escape(label), source_span, re.IGNORECASE)
+            literal_label = literal_label_match.group(0) if literal_label_match else label.title()
+            seen_metrics.add(metric_identity)
             observations.append(
                 MetricObservationDatum(
                     metric_identity=metric_identity,
-                    label=label.title(),
+                    label=literal_label,
                     original_value={"value": value},
                     original_unit=source_unit,
                     normalized_value={"value": value},
@@ -210,7 +248,7 @@ class MockExtractor(Extractor):
     @staticmethod
     def _first_present(text: str, candidates: tuple[str, ...]) -> str | None:
         for candidate in candidates:
-            match = re.search(re.escape(candidate), text, re.IGNORECASE)
+            match = re.search(rf"\b{re.escape(candidate)}\b", text, re.IGNORECASE)
             if match is not None:
                 return match.group(0)
         return None

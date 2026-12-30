@@ -10,10 +10,15 @@ import { Wordmark } from "../components/BrandMark";
 import { ChatTab } from "../chat/ChatTab";
 import { DriveTab } from "../drive/DriveTab";
 import { FeedTab } from "../feed/FeedTab";
+import { HealthMapTab } from "../trends/HealthMapTab";
 import { UploadTab } from "../upload/UploadTab";
 
-const TABS = ["Feed", "Chat", "Upload", "Drive", "Profile"] as const;
+const TABS = ["Feed", "Chat", "Upload", "Drive", "Health Map", "Profile"] as const;
 type Tab = (typeof TABS)[number];
+
+function tabSlug(tab: Tab): string {
+  return tab.toLowerCase().replace(/\s+/g, "-");
+}
 
 /** What each area is called once you are inside it, rather than on its tab. */
 const SECTIONS: Record<Tab, { title: string; lead: string }> = {
@@ -32,6 +37,10 @@ const SECTIONS: Record<Tab, { title: string; lead: string }> = {
   Drive: {
     title: "Family drive",
     lead: "Every report you have kept, filed under the person it belongs to.",
+  },
+  "Health Map": {
+    title: "Health map",
+    lead: "Explore lab trends by family member and body system, linked to every source report.",
   },
   Profile: {
     title: "Your household",
@@ -104,39 +113,42 @@ export function AppShell({
         <div
           role="tablist"
           aria-label="MediTrail"
-          className="grid grid-cols-5 gap-1 lg:flex lg:flex-col lg:gap-1"
+          className="grid grid-cols-6 gap-1 lg:flex lg:flex-col lg:gap-1"
         >
-          {TABS.map((tab, index) => (
-            <button
-              key={tab}
-              ref={(element) => {
-                tabs.current[index] = element;
-              }}
-              id={`tab-${tab}`}
-              type="button"
-              role="tab"
-              aria-selected={active === tab}
-              aria-controls={`panel-${tab}`}
-              tabIndex={active === tab ? 0 : -1}
-              className="text-ink-soft aria-selected:bg-sage-soft aria-selected:text-sage flex cursor-pointer flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[0.72rem] font-medium transition-colors hover:text-ink aria-selected:font-semibold lg:flex-row lg:gap-3 lg:rounded-full lg:px-3 lg:py-2 lg:text-[0.95rem]"
-              onClick={() => {
-                setUploadedId(null);
-                setActive(tab);
-              }}
-              onKeyDown={(event) => navigate(event, index)}
-            >
-              <span
-                className={`flex h-8 w-8 flex-none items-center justify-center rounded-full transition-colors ${
-                  tab === "Upload"
-                    ? "bg-sage text-on-sage shadow-soft"
-                    : "bg-transparent"
-                }`}
+          {TABS.map((tab, index) => {
+            const slug = tabSlug(tab);
+            return (
+              <button
+                key={tab}
+                ref={(element) => {
+                  tabs.current[index] = element;
+                }}
+                id={`tab-${slug}`}
+                type="button"
+                role="tab"
+                aria-selected={active === tab}
+                aria-controls={`panel-${slug}`}
+                tabIndex={active === tab ? 0 : -1}
+                className="text-ink-soft aria-selected:bg-sage-soft aria-selected:text-sage flex cursor-pointer flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[0.72rem] font-medium transition-colors hover:text-ink aria-selected:font-semibold lg:flex-row lg:gap-3 lg:rounded-full lg:px-3 lg:py-2 lg:text-[0.95rem]"
+                onClick={() => {
+                  setUploadedId(null);
+                  setActive(tab);
+                }}
+                onKeyDown={(event) => navigate(event, index)}
               >
-                <TabIcon tab={tab} />
-              </span>
-              <span>{tab}</span>
-            </button>
-          ))}
+                <span
+                  className={`flex h-8 w-8 flex-none items-center justify-center rounded-full transition-colors ${
+                    tab === "Upload"
+                      ? "bg-sage text-on-sage shadow-soft"
+                      : "bg-transparent"
+                  }`}
+                >
+                  <TabIcon tab={tab} />
+                </span>
+                <span>{tab}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -153,15 +165,17 @@ export function AppShell({
         </header>
 
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-28 sm:px-6 lg:max-w-4xl lg:px-10 lg:pt-8 lg:pb-14">
-          {TABS.map((tab) => (
-            <div
-              key={tab}
-              id={`panel-${tab}`}
-              role="tabpanel"
-              aria-labelledby={`tab-${tab}`}
-              hidden={active !== tab}
-              tabIndex={0}
-            >
+          {TABS.map((tab) => {
+            const slug = tabSlug(tab);
+            return (
+              <div
+                key={tab}
+                id={`panel-${slug}`}
+                role="tabpanel"
+                aria-labelledby={`tab-${slug}`}
+                hidden={active !== tab}
+                tabIndex={0}
+              >
               {tab === "Upload" ? (
                 <UploadTab
                   active={active === tab}
@@ -184,6 +198,13 @@ export function AppShell({
                     onUnauthenticated={onUnauthenticated}
                   />
                 ) : null
+              ) : tab === "Health Map" ? (
+                active === tab ? (
+                  <HealthMapTab
+                    onOpenUpload={openUpload}
+                    onUnauthenticated={onUnauthenticated}
+                  />
+                ) : null
               ) : tab === "Profile" ? (
                 active === tab ? (
                   profile
@@ -193,8 +214,9 @@ export function AppShell({
                   <ChatTab onUnauthenticated={onUnauthenticated} />
                 ) : null
               ) : null}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </main>
       </div>
     </div>
@@ -215,6 +237,15 @@ function TabIcon({ tab }: { tab: Tab }) {
     ),
     Drive: (
       <path d="M3 7V5a2 2 0 0 1 2-2h5l3 4h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+    ),
+    "Health Map": (
+      <>
+        <circle cx="12" cy="12" r="2.5" />
+        <circle cx="12" cy="4.5" r="1.8" />
+        <circle cx="19" cy="16" r="1.8" />
+        <circle cx="5" cy="16" r="1.8" />
+        <path d="M12 9.5V6.3M14.2 13.3l3.3 1.8M9.8 13.3l-3.3 1.8" />
+      </>
     ),
     Profile: (
       <>

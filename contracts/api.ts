@@ -680,6 +680,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profile_id}/trends/{metric_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile Metric Trends */
+        get: operations["get_profile_metric_trends_profiles__profile_id__trends__metric_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/records/{record_id}": {
         parameters: {
             query?: never;
@@ -746,6 +763,23 @@ export interface paths {
         head?: never;
         /** Review Record Extraction */
         patch: operations["review_record_extraction_records__record_id__review_patch"];
+        trace?: never;
+    };
+    "/trends/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account Trends Tree */
+        get: operations["get_account_trends_tree_trends_tree_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/webhooks/abdm/data-push": {
@@ -1700,6 +1734,72 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** MetricTrendPointRead */
+        MetricTrendPointRead: {
+            /** Canonical Unit */
+            canonical_unit: string | null;
+            /** Canonical Value */
+            canonical_value: number | null;
+            /** Confidence */
+            confidence: number;
+            /** Corrected Unit */
+            corrected_unit: string | null;
+            /** Corrected Value */
+            corrected_value: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Flag */
+            flag: string | null;
+            /** Ingestion Id */
+            ingestion_id: string;
+            /** Logical Page */
+            logical_page: number | null;
+            /** Observation Id */
+            observation_id: string;
+            /** Observed On */
+            observed_on: string | null;
+            /** Original Unit */
+            original_unit: string | null;
+            /** Original Value */
+            original_value: {
+                [key: string]: unknown;
+            };
+            /** Quality State */
+            quality_state: string;
+            /** Record Id */
+            record_id: string;
+            /** Reference Range */
+            reference_range: {
+                [key: string]: unknown;
+            } | null;
+            /** Report Display Filename */
+            report_display_filename: string;
+            /** Source Text Span */
+            source_text_span: string | null;
+            /** Unit Normalized */
+            unit_normalized: boolean;
+        };
+        /** MetricTrendSeriesRead */
+        MetricTrendSeriesRead: {
+            /** Body System Key */
+            body_system_key: string;
+            /** Body System Label */
+            body_system_label: string;
+            /** Canonical Unit */
+            canonical_unit: string | null;
+            /** Label */
+            label: string;
+            /** Metric Key */
+            metric_key: string;
+            /** Points */
+            points: components["schemas"]["MetricTrendPointRead"][];
+            profile: components["schemas"]["ProfileRead"];
+        };
         /** OnboardingRead */
         OnboardingRead: {
             /** Completed Steps */
@@ -1962,6 +2062,56 @@ export interface components {
             ok: boolean;
             /** Status */
             status: string;
+        };
+        /** TrendsBodySystemNodeRead */
+        TrendsBodySystemNodeRead: {
+            /** Has Abnormal */
+            has_abnormal: boolean;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Metric Count */
+            metric_count: number;
+            /** Metrics */
+            metrics: components["schemas"]["TrendsMetricLeafRead"][];
+        };
+        /** TrendsMetricLeafRead */
+        TrendsMetricLeafRead: {
+            /** Canonical Unit */
+            canonical_unit: string | null;
+            /** Has Abnormal */
+            has_abnormal: boolean;
+            /** Label */
+            label: string;
+            /** Latest Flag */
+            latest_flag: string | null;
+            /** Latest Observed On */
+            latest_observed_on: string | null;
+            /** Latest Unit */
+            latest_unit: string | null;
+            /** Latest Value */
+            latest_value: number | null;
+            /** Metric Key */
+            metric_key: string;
+            /** Observation Count */
+            observation_count: number;
+        };
+        /** TrendsProfileNodeRead */
+        TrendsProfileNodeRead: {
+            /** Body Systems */
+            body_systems: components["schemas"]["TrendsBodySystemNodeRead"][];
+            profile: components["schemas"]["ProfileRead"];
+        };
+        /** TrendsTreeRead */
+        TrendsTreeRead: {
+            /** Profiles */
+            profiles: components["schemas"]["TrendsProfileNodeRead"][];
+            /**
+             * Root Label
+             * @default My Family
+             */
+            root_label: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3405,6 +3555,38 @@ export interface operations {
             };
         };
     };
+    get_profile_metric_trends_profiles__profile_id__trends__metric_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+                metric_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricTrendSeriesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_record_records__record_id__get: {
         parameters: {
             query?: never;
@@ -3531,6 +3713,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_account_trends_tree_trends_tree_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendsTreeRead"];
                 };
             };
         };

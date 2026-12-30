@@ -78,6 +78,7 @@ from app.schemas import (
     MemoryRead,
     MetricObservationRead,
     MetricObservationUpdate,
+    MetricTrendSeriesRead,
     OnboardingRead,
     ProfileAliasesUpdate,
     ProfileAliasRead,
@@ -95,6 +96,7 @@ from app.schemas import (
     TelegramLinkStatusRead,
     TelegramUnlinkRead,
     TelegramWebhookAck,
+    TrendsTreeRead,
 )
 from app.services.abha import (
     AbdmGatewayClient,
@@ -161,6 +163,7 @@ from app.services.telegram import (
     handle_telegram_webhook,
     unlink_telegram_account,
 )
+from app.services.trends import get_metric_trend_series, get_trends_tree
 from app.storage import PrivateStorage
 
 router = APIRouter()
@@ -750,6 +753,33 @@ def retry_job(
         storage=storage,
         extractor=extractor,
         run_inline=settings.extraction_run_inline,
+    )
+
+
+@router.get("/trends/tree", response_model=TrendsTreeRead)
+def get_account_trends_tree(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> TrendsTreeRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return get_trends_tree(db, account_id=account_id)
+
+
+@router.get("/profiles/{profile_id}/trends/{metric_key}", response_model=MetricTrendSeriesRead)
+def get_profile_metric_trends(
+    profile_id: str,
+    metric_key: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> MetricTrendSeriesRead:
+    account_id = _account_context(db, user=user, settings=settings).account.id
+    return get_metric_trend_series(
+        db,
+        account_id=account_id,
+        profile_id=profile_id,
+        metric_key=metric_key,
     )
 
 

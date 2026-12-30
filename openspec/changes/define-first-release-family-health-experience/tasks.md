@@ -89,7 +89,7 @@ The checkbox definitions below are the canonical implementation checklist. Use t
 ## 8. Follow-up Roadmap
 
 - [ ] 8.1 Propose delegated family-member access covering invitations, independent login, profile claiming, grants, the original manager's continuing rights, audit history, revocation, and family members uploading their own reports.
-- [ ] 8.2 Propose interactive longitudinal exploration from family member to body system to metric timeline, including analyte aliases, canonical units, reference ranges, observation corrections, accessibility, and source-report drill-down.
+- [x] 8.2 Propose interactive longitudinal exploration from family member to body system to metric timeline, including analyte aliases, canonical units, reference ranges, observation corrections, accessibility, and source-report drill-down. *(Proposed and implemented in [add-body-system-trends](../add-body-system-trends/proposal.md).)*
 - [ ] 8.3 Propose post-V1 email ingestion in a separate OpenSpec change; decide provider, account/address linking, sender authorization, spoofing and replay protection, attachment grouping, provenance, assignment, deletion, retention, and India-residency controls there rather than in V1.
 - [ ] 8.4 Propose post-V1 WhatsApp ingestion covering provider approval, account/phone linking, webhook authentication, sender authorization, message grouping, encrypted phone provenance, idempotency, and India-residency review.
 - [ ] 8.5 Propose V2 native clients under `apps/ios` and `apps/android`, including authentication, generated API contracts, upload/camera UX, local-data security, and profile isolation; do not scaffold them in V1.

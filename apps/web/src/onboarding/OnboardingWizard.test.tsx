@@ -319,7 +319,7 @@ describe("OnboardingWizard", () => {
     renderWizard();
 
     expect(await screen.findByRole("heading", { name: "Your family’s reports" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Feed", "Chat", "Upload", "Drive", "Profile"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Feed", "Chat", "Upload", "Drive", "Health Map", "Profile"]);
     expect(screen.queryByRole("navigation", { name: "Onboarding steps" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Profile" }));
     expect(await screen.findByRole("heading", { name: "Your health summary" })).toBeInTheDocument();

@@ -33,6 +33,7 @@ UPLOAD_ROUTES = {
 ACCOUNT_SCOPED_ROUTES = {
     ("GET", "/drive"),
     ("GET", "/feed"),
+    ("GET", "/trends/tree"),
     ("GET", "/account"),
     ("GET", "/account/onboarding"),
     ("PUT", "/account/onboarding/self-profile"),
@@ -163,6 +164,12 @@ def owned_resource_cases(world: dict[str, str]) -> list[tuple[str, str, str, dic
             "GET",
             "/profiles/{profile_id}/observations",
             f"/profiles/{profile_id}/observations",
+            None,
+        ),
+        (
+            "GET",
+            "/profiles/{profile_id}/trends/{metric_key}",
+            f"/profiles/{profile_id}/trends/hemoglobin",
             None,
         ),
         ("GET", "/profiles/{profile_id}/records", f"/profiles/{profile_id}/records", None),
@@ -431,6 +438,11 @@ def test_account_scoped_routes_return_only_the_callers_own_data(client, owner_wo
     intruder_account = client.get("/account", headers=auth(INTRUDER)).json()
     assert owner_account["id"] != intruder_account["id"]
     assert client.get("/drive", headers=auth(INTRUDER)).json()["groups"] == []
+    intruder_trends = client.get("/trends/tree", headers=auth(INTRUDER)).json()
+    assert [node["profile"]["id"] for node in intruder_trends["profiles"]] == [
+        intruder_profile["id"]
+    ]
+    assert intruder_trends["profiles"][0]["body_systems"] == []
 
     # Renaming the intruder's own `self` profile leaves the owner's profile alone.
     client.put(

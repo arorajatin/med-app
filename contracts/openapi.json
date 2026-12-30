@@ -2696,6 +2696,236 @@
         "title": "MetricObservationUpdate",
         "type": "object"
       },
+      "MetricTrendPointRead": {
+        "properties": {
+          "canonical_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Unit"
+          },
+          "canonical_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Value"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "corrected_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Unit"
+          },
+          "corrected_value": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Value"
+          },
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag"
+          },
+          "ingestion_id": {
+            "title": "Ingestion Id",
+            "type": "string"
+          },
+          "logical_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Page"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "observed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed On"
+          },
+          "original_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Unit"
+          },
+          "original_value": {
+            "additionalProperties": true,
+            "title": "Original Value",
+            "type": "object"
+          },
+          "quality_state": {
+            "title": "Quality State",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "reference_range": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Range"
+          },
+          "report_display_filename": {
+            "title": "Report Display Filename",
+            "type": "string"
+          },
+          "source_text_span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Text Span"
+          },
+          "unit_normalized": {
+            "title": "Unit Normalized",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "observation_id",
+          "record_id",
+          "ingestion_id",
+          "report_display_filename",
+          "observed_on",
+          "effective_date",
+          "canonical_value",
+          "canonical_unit",
+          "unit_normalized",
+          "original_value",
+          "original_unit",
+          "corrected_value",
+          "corrected_unit",
+          "reference_range",
+          "flag",
+          "quality_state",
+          "confidence",
+          "source_text_span",
+          "logical_page"
+        ],
+        "title": "MetricTrendPointRead",
+        "type": "object"
+      },
+      "MetricTrendSeriesRead": {
+        "properties": {
+          "body_system_key": {
+            "title": "Body System Key",
+            "type": "string"
+          },
+          "body_system_label": {
+            "title": "Body System Label",
+            "type": "string"
+          },
+          "canonical_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Unit"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_key": {
+            "title": "Metric Key",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/MetricTrendPointRead"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRead"
+          }
+        },
+        "required": [
+          "profile",
+          "body_system_key",
+          "body_system_label",
+          "metric_key",
+          "label",
+          "canonical_unit",
+          "points"
+        ],
+        "title": "MetricTrendSeriesRead",
+        "type": "object"
+      },
       "OnboardingRead": {
         "properties": {
           "completed_steps": {
@@ -3584,6 +3814,172 @@
           "status"
         ],
         "title": "TelegramWebhookAck",
+        "type": "object"
+      },
+      "TrendsBodySystemNodeRead": {
+        "properties": {
+          "has_abnormal": {
+            "title": "Has Abnormal",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_count": {
+            "title": "Metric Count",
+            "type": "integer"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/TrendsMetricLeafRead"
+            },
+            "title": "Metrics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "metric_count",
+          "has_abnormal",
+          "metrics"
+        ],
+        "title": "TrendsBodySystemNodeRead",
+        "type": "object"
+      },
+      "TrendsMetricLeafRead": {
+        "properties": {
+          "canonical_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Unit"
+          },
+          "has_abnormal": {
+            "title": "Has Abnormal",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "latest_flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Flag"
+          },
+          "latest_observed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Observed On"
+          },
+          "latest_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Unit"
+          },
+          "latest_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Value"
+          },
+          "metric_key": {
+            "title": "Metric Key",
+            "type": "string"
+          },
+          "observation_count": {
+            "title": "Observation Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric_key",
+          "label",
+          "canonical_unit",
+          "latest_value",
+          "latest_unit",
+          "latest_flag",
+          "latest_observed_on",
+          "observation_count",
+          "has_abnormal"
+        ],
+        "title": "TrendsMetricLeafRead",
+        "type": "object"
+      },
+      "TrendsProfileNodeRead": {
+        "properties": {
+          "body_systems": {
+            "items": {
+              "$ref": "#/components/schemas/TrendsBodySystemNodeRead"
+            },
+            "title": "Body Systems",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRead"
+          }
+        },
+        "required": [
+          "profile",
+          "body_systems"
+        ],
+        "title": "TrendsProfileNodeRead",
+        "type": "object"
+      },
+      "TrendsTreeRead": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/TrendsProfileNodeRead"
+            },
+            "title": "Profiles",
+            "type": "array"
+          },
+          "root_label": {
+            "default": "My Family",
+            "title": "Root Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "title": "TrendsTreeRead",
         "type": "object"
       },
       "ValidationError": {
@@ -5587,6 +5983,54 @@
         "summary": "List Records"
       }
     },
+    "/profiles/{profile_id}/trends/{metric_key}": {
+      "get": {
+        "operationId": "get_profile_metric_trends_profiles__profile_id__trends__metric_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "metric_key",
+            "required": true,
+            "schema": {
+              "title": "Metric Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricTrendSeriesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile Metric Trends"
+      }
+    },
     "/records/{record_id}": {
       "get": {
         "operationId": "get_record_records__record_id__get",
@@ -5765,6 +6209,24 @@
           }
         },
         "summary": "Review Record Extraction"
+      }
+    },
+    "/trends/tree": {
+      "get": {
+        "operationId": "get_account_trends_tree_trends_tree_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendsTreeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Account Trends Tree"
       }
     },
     "/webhooks/abdm/data-push": {
