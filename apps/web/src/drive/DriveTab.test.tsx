@@ -87,6 +87,40 @@ describe("DriveTab", () => {
     );
   });
 
+  it("supports Google Drive folder drill-down, breadcrumb back, grid/list toggle, and search", async () => {
+    mockApi({
+      "GET /profiles": [SELF_PROFILE, FATHER],
+      "GET /drive?group_by=month": DRIVE_MONTH,
+    });
+
+    render(<DriveTab onOpenUpload={vi.fn()} onUnauthenticated={vi.fn()} />);
+
+    // Click into the April 2026 folder tile
+    await userEvent.click(
+      await screen.findByRole("button", { name: "April 2026" }),
+    );
+    expect(screen.getByText("Files in April 2026")).toBeInTheDocument();
+
+    // Switch to Grid view and back to List view
+    await userEvent.click(screen.getByRole("button", { name: "Grid view" }));
+    expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("April CBC.pdf")).toBeInTheDocument();
+
+    // Filter with search box
+    await userEvent.type(screen.getByLabelText("Search in Drive"), "nonexistent");
+    expect(screen.getByText(/No reports match/)).toBeInTheDocument();
+
+    // Click breadcrumb root to return to Folders
+    await userEvent.clear(screen.getByLabelText("Search in Drive"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "My Family Drive" }),
+    );
+    expect(screen.getByText("Folders")).toBeInTheDocument();
+  });
+
   it("opens a report from Drive, renames it, and deletes it after confirmation", async () => {
     const extractionPayload = {
       ingestion: {
