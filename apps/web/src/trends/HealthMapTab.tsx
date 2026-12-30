@@ -10,8 +10,11 @@ import {
 } from "../api/trends";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { ReportDetail } from "../feed/ReportDetail";
+import { BodySilhouetteMap } from "./BodySilhouetteMap";
+import { HorizontalHealthTree } from "./HorizontalHealthTree";
 import { MetricTrendChart } from "./MetricTrendChart";
-import { RadialHealthTree } from "./RadialHealthTree";
+
+type HealthMapView = "horizontal" | "body";
 
 function toFeedItem(
   point: MetricTrendPoint,
@@ -41,6 +44,7 @@ export function HealthMapTab({
   onOpenUpload: () => void;
   onUnauthenticated: () => void;
 }) {
+  const [viewMode, setViewMode] = useState<HealthMapView>("horizontal");
   const [tree, setTree] = useState<TrendsTree | null>(null);
   const [treeLoading, setTreeLoading] = useState(true);
   const [treeError, setTreeError] = useState<string | null>(null);
@@ -290,15 +294,65 @@ export function HealthMapTab({
 
       {tree && hasAnyMeasurements ? (
         <>
-          <RadialHealthTree
-            tree={tree}
-            selectedProfileId={selectedProfileId}
-            selectedSystemKey={selectedSystemKey}
-            selectedMetricKey={selectedMetricKey}
-            onSelectProfile={handleSelectProfile}
-            onSelectSystem={handleSelectSystem}
-            onSelectMetric={handleSelectMetric}
-          />
+          <div className="panel flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="eyebrow">Health map</p>
+                <h2 className="text-xl">
+                  Explore by family member and body system
+                </h2>
+              </div>
+              <div
+                className="flex items-center gap-1.5"
+                role="group"
+                aria-label="Health map view"
+              >
+                <button
+                  type="button"
+                  className={
+                    viewMode === "horizontal"
+                      ? "button"
+                      : "button button--quiet"
+                  }
+                  aria-pressed={viewMode === "horizontal"}
+                  onClick={() => setViewMode("horizontal")}
+                >
+                  Horizontal tree
+                </button>
+                <button
+                  type="button"
+                  className={
+                    viewMode === "body" ? "button" : "button button--quiet"
+                  }
+                  aria-pressed={viewMode === "body"}
+                  onClick={() => setViewMode("body")}
+                >
+                  Body silhouette
+                </button>
+              </div>
+            </div>
+            {viewMode === "horizontal" ? (
+              <HorizontalHealthTree
+                tree={tree}
+                selectedProfileId={selectedProfileId}
+                selectedSystemKey={selectedSystemKey}
+                selectedMetricKey={selectedMetricKey}
+                onSelectProfile={handleSelectProfile}
+                onSelectSystem={handleSelectSystem}
+                onSelectMetric={handleSelectMetric}
+              />
+            ) : (
+              <BodySilhouetteMap
+                tree={tree}
+                selectedProfileId={selectedProfileId}
+                selectedSystemKey={selectedSystemKey}
+                selectedMetricKey={selectedMetricKey}
+                onSelectProfile={handleSelectProfile}
+                onSelectSystem={handleSelectSystem}
+                onSelectMetric={handleSelectMetric}
+              />
+            )}
+          </div>
           <MetricTrendChart
             series={series}
             loading={seriesLoading}
