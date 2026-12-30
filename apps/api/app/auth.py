@@ -1,3 +1,6 @@
+import json
+import urllib.error
+import urllib.request
 from functools import lru_cache
 
 from fastapi import Depends, HTTPException, Request, status
@@ -46,6 +49,44 @@ def _jwk_client(jwks_url: str):
     return PyJWKClient(jwks_url, cache_jwk_set=True, lifespan=600)
 
 
+def _verify_supabase_via_user_endpoint(token: str, settings: Settings) -> dict:
+    """Verify legacy HS256 Supabase access tokens directly against Supabase Auth."""
+
+    if not settings.supabase_anon_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Supabase access token.",
+        )
+    url = f"{_supabase_issuer(settings)}/user"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "apikey": settings.supabase_anon_key,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Supabase access token.",
+        ) from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Supabase access token.",
+        )
+    return {
+        "sub": payload["id"],
+        "email": payload.get("email"),
+        "app_metadata": payload.get("app_metadata"),
+    }
+
+
 def _verify_supabase_jwt(token: str, settings: Settings) -> CurrentUser:
     if not settings.supabase_url:
         raise HTTPException(
@@ -62,21 +103,32 @@ def _verify_supabase_jwt(token: str, settings: Settings) -> CurrentUser:
         ) from exc
 
     try:
-        jwk_client = _jwk_client(_supabase_jwks_url(settings))
-        signing_key = jwk_client.get_signing_key_from_jwt(token)
-        claims = jwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["RS256", "ES256"],
-            audience=settings.supabase_jwt_audience,
-            issuer=_supabase_issuer(settings),
-            options={"require": ["exp", "iss", "sub"]},
-        )
+        header = jwt.get_unverified_header(token)
     except jwt.PyJWTError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Supabase access token.",
         ) from exc
+
+    if header.get("alg") == "HS256" and settings.supabase_anon_key:
+        claims = _verify_supabase_via_user_endpoint(token, settings)
+    else:
+        try:
+            jwk_client = _jwk_client(_supabase_jwks_url(settings))
+            signing_key = jwk_client.get_signing_key_from_jwt(token)
+            claims = jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=["RS256", "ES256"],
+                audience=settings.supabase_jwt_audience,
+                issuer=_supabase_issuer(settings),
+                options={"require": ["exp", "iss", "sub"]},
+            )
+        except jwt.PyJWTError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Supabase access token.",
+            ) from exc
 
     user_id = claims.get("sub")
     if not isinstance(user_id, str) or not user_id:

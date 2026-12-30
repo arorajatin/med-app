@@ -13,7 +13,7 @@ export function getProfileAbhaStatus(profileId: string) {
 export function linkProfileAbha(profileId: string, abhaAddress: string) {
   return request<AbhaProfileStatus>(`/profiles/${profileId}/abha`, {
     method: "PUT",
-    body: JSON.stringify({ abha_address: abhaAddress }),
+    body: { abha_address: abhaAddress },
   });
 }
 
@@ -26,6 +26,6 @@ export function unlinkProfileAbha(profileId: string) {
 export function triggerProfileAbhaSync(profileId: string, payload?: Partial<AbhaSyncPayload>) {
   return request<AbhaSyncTriggerResult>(`/profiles/${profileId}/abha/sync`, {
     method: "POST",
-    body: JSON.stringify(payload ?? {}),
+    body: payload ?? {},
   });
 }

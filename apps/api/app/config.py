@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     local_storage_root: str = ".local_storage"
     dev_auth_enabled: bool = True
     supabase_url: str | None = None
+    supabase_anon_key: str | None = None
     supabase_jwt_audience: str = "authenticated"
     supabase_jwks_url: str | None = None
     supabase_data_boundary_enabled: bool = False

@@ -66,6 +66,7 @@ def main() -> int:
         "LOCAL_STORAGE_ROOT": str(context / "verification-storage"),
         "DEV_AUTH_ENABLED": "false",
         "SUPABASE_URL": settings["SUPABASE_URL"],
+        "SUPABASE_ANON_KEY": settings["SUPABASE_ANON_KEY"],
         "PYTHONUNBUFFERED": "1",
     }
     frontend_env = {

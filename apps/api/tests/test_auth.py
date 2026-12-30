@@ -344,3 +344,111 @@ def test_production_auth_rejects_an_unsupported_sign_in_method(monkeypatch, sign
 
     assert response.status_code == 403
     assert response.json() == {"detail": UNSUPPORTED_PROVIDER_DETAIL}
+
+
+def test_production_auth_verifies_hs256_token_via_user_endpoint(monkeypatch):
+    """Legacy Supabase projects issue HS256 tokens that verify via `/auth/v1/user`."""
+
+    import json
+    import urllib.request
+
+    token = jwt.encode(token_claims(), "legacy-hs256-secret-that-is-32-bytes!", algorithm="HS256")
+    captured_request = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "id": "user_hs256",
+                    "email": "jatin@example.com",
+                    "app_metadata": {"provider": "google", "providers": ["google"]},
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(req, timeout=10):
+        captured_request["url"] = req.full_url
+        captured_request["authorization"] = req.get_header("Authorization")
+        captured_request["apikey"] = req.get_header("Apikey")
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    settings = production_settings(supabase_anon_key="sb_publishable_test_key")
+
+    response = make_auth_client(settings).get(
+        "/identity", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": "user_hs256",
+        "email": "jatin@example.com",
+        "upstream_provider": "google",
+    }
+    assert captured_request == {
+        "url": f"{SUPABASE_ISSUER}/user",
+        "authorization": f"Bearer {token}",
+        "apikey": "sb_publishable_test_key",
+    }
+
+
+def test_production_auth_rejects_hs256_non_google_provider(monkeypatch):
+    """HS256 tokens verified via `/auth/v1/user` still enforce Google-only sign-in."""
+
+    import json
+    import urllib.request
+
+    token = jwt.encode(token_claims(), "legacy-hs256-secret-that-is-32-bytes!", algorithm="HS256")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "id": "user_hs256",
+                    "email": "jatin@example.com",
+                    "app_metadata": {"provider": "email", "providers": ["email"]},
+                }
+            ).encode("utf-8")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=10: FakeResponse())
+    settings = production_settings(supabase_anon_key="sb_publishable_test_key")
+
+    response = make_auth_client(settings).get(
+        "/identity", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": UNSUPPORTED_PROVIDER_DETAIL}
+
+
+def test_production_auth_rejects_invalid_hs256_token_from_user_endpoint(monkeypatch):
+    """A rejected `/auth/v1/user` call returns 401 instead of leaking upstream errors."""
+
+    import urllib.error
+    import urllib.request
+
+    token = jwt.encode(token_claims(), "legacy-hs256-secret-that-is-32-bytes!", algorithm="HS256")
+
+    def fake_urlopen(req, timeout=10):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    settings = production_settings(supabase_anon_key="sb_publishable_test_key")
+
+    response = make_auth_client(settings).get(
+        "/identity", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": INVALID_TOKEN_DETAIL}
